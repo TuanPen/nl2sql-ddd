@@ -1,0 +1,196 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="vip.changpeng.nl2sql.infrastructure.dao.IQueryLogDao">
+
+    <!-- 只插本次问答真的产出的列，其余交给库的默认值： created_at 用 now()，triage_* 用 'NEW' 与 NULL。 -->
+    <insert id="insert" parameterType="vip.changpeng.nl2sql.infrastructure.dao.po.QueryLogPO"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO query_log (dataset_id, tenant_id, app_id, user_ref, session_id, question, outcome, stage, error, metric,
+                               sql_text, sql_params, model_version, rounds, row_count, elapsed_ms, cache_hit,
+                               cache_miss_reason, channel, clarify_rounds, model_mode, prompt_tokens,
+                               completion_tokens, cached_tokens, confidence)
+        VALUES (#{datasetId}, #{tenantId}, #{appId,jdbcType=BIGINT}, #{userRef,jdbcType=VARCHAR},
+                #{sessionId,jdbcType=VARCHAR}, #{question}, #{outcome}, #{stage}, #{error}, #{metric},
+                #{sqlText}, #{sqlParams,jdbcType=VARCHAR}::jsonb, #{modelVersion}, #{rounds}, #{rowCount}, #{elapsedMs}, #{cacheHit},
+                #{cacheMissReason,jdbcType=VARCHAR}, #{channel}, #{clarifyRounds}, #{modelMode},
+                #{promptTokens}, #{completionTokens}, #{cachedTokens}, #{confidence})
+    </insert>
+
+    <!-- 管理台视图：不选 sql_text / ir（01 脚本里写死了"落库但绝不出管理接口"）。 -->
+    <resultMap id="BriefMap" type="vip.changpeng.nl2sql.infrastructure.dao.po.QueryLogPO">
+        <id column="id" property="id"/>
+        <result column="dataset_id" property="datasetId"/>
+        <result column="tenant_id" property="tenantId"/>
+        <result column="question" property="question"/>
+        <result column="outcome" property="outcome"/>
+        <result column="stage" property="stage"/>
+        <result column="error" property="error"/>
+        <result column="metric" property="metric"/>
+        <result column="created_at" property="createdAt"/>
+        <result column="triage_status" property="triageStatus"/>
+        <result column="triage_note" property="triageNote"/>
+        <result column="fix_ref" property="fixRef"/>
+        <result column="triaged_at" property="triagedAt"/>
+        <result column="verdicts" property="verdicts"/>
+    </resultMap>
+
+    <!-- 详情映射。 -->
+    <resultMap id="DetailMap" type="vip.changpeng.nl2sql.infrastructure.dao.po.QueryLogPO"
+               extends="BriefMap">
+        <result column="sql_text" property="sqlText"/>
+        <result column="sql_params" property="sqlParams"/>
+        <result column="ir" property="ir"/>
+        <result column="channel" property="channel"/>
+        <result column="model_version" property="modelVersion"/>
+        <result column="model_mode" property="modelMode"/>
+        <result column="rounds" property="rounds"/>
+        <result column="row_count" property="rowCount"/>
+        <result column="elapsed_ms" property="elapsedMs"/>
+        <result column="cache_hit" property="cacheHit"/>
+        <result column="cache_miss_reason" property="cacheMissReason"/>
+        <result column="clarify_rounds" property="clarifyRounds"/>
+        <result column="prompt_tokens" property="promptTokens"/>
+        <result column="completion_tokens" property="completionTokens"/>
+        <result column="cached_tokens" property="cachedTokens"/>
+        <result column="confidence" property="confidence"/>
+    </resultMap>
+
+    <sql id="Brief_Column_List">
+        id, dataset_id, tenant_id, question, outcome, stage, error, metric,
+        created_at, triage_status, triage_note, fix_ref, triaged_at
+    </sql>
+
+    <select id="selectBrief" resultMap="BriefMap">
+        SELECT
+        <include refid="Brief_Column_List"/>
+        FROM query_log
+        WHERE id = #{id}
+    </select>
+
+    <!-- 开放平台反馈的归属校验。 -->
+    <select id="selectBriefForApp" resultMap="BriefMap">
+        SELECT
+        <include refid="Brief_Column_List"/>
+        FROM query_log
+        WHERE id = #{id} AND app_id = #{appId}
+    </select>
+
+    <!-- 问题队列：筛"存在负面判断"，不是筛 outcome <> 'OK'。 -->
+    <select id="selectWithNegativeFeedback" resultMap="BriefMap">
+        SELECT
+        <include refid="Brief_Column_List"/>,
+        COALESCE((SELECT string_agg(f.verdict, '|' ORDER BY f.verdict)
+        FROM query_feedback f WHERE f.query_log_id = l.id), '') AS verdicts
+        FROM query_log l
+        WHERE l.dataset_id = #{datasetCode}
+        AND l.tenant_id = #{tenantId}
+        AND EXISTS (SELECT 1 FROM query_feedback f2
+        WHERE f2.query_log_id = l.id
+        <if test="positiveVerdicts != null and positiveVerdicts.size() > 0">
+            AND f2.verdict NOT IN
+            <foreach collection="positiveVerdicts" item="positive" open="(" separator="," close=")">
+                #{positive}
+            </foreach>
+        </if>
+        )
+        <if test="triageStatus != null">
+            AND l.triage_status = #{triageStatus}
+        </if>
+        ORDER BY l.created_at DESC
+        LIMIT #{limit}
+    </select>
+
+    <!-- 系统失败视图：按 outcome 筛，与被质疑队列刻意相反。 -->
+    <select id="selectFailed" resultMap="BriefMap">
+        SELECT
+        <include refid="Brief_Column_List"/>,
+        COALESCE((SELECT string_agg(f.verdict, '|' ORDER BY f.verdict)
+        FROM query_feedback f WHERE f.query_log_id = l.id), '') AS verdicts
+        FROM query_log l
+        WHERE l.dataset_id = #{datasetCode}
+        AND l.tenant_id = #{tenantId}
+        AND l.outcome &lt;&gt; 'OK'
+        <if test="triageStatus != null">
+            AND l.triage_status = #{triageStatus}
+        </if>
+        ORDER BY l.created_at DESC
+        LIMIT #{limit}
+    </select>
+
+    <!-- 状态流转，带乐观锁：expectedFrom 进 WHERE。 -->
+    <update id="applyTriage">
+        UPDATE query_log SET
+        triage_status = #{target},
+        triage_note = COALESCE(#{note,jdbcType=VARCHAR}, triage_note),
+        fix_ref = COALESCE(#{fixRef,jdbcType=VARCHAR}, fix_ref),
+        triaged_at = now()
+        WHERE id = #{id}
+        AND tenant_id = #{tenantId}
+        AND triage_status = #{expectedFrom}
+    </update>
+
+    <!-- 管理台观测（管理台补齐） -->
+
+    <!-- 详情：含 sql_text 与 ir。 -->
+    <select id="selectDetail" resultMap="DetailMap">
+        SELECT
+        <include refid="Brief_Column_List"/>,
+        sql_text, sql_params::text AS sql_params, ir::text AS ir, channel, model_version, model_mode, rounds, row_count,
+        elapsed_ms, cache_hit, cache_miss_reason, clarify_rounds,
+        prompt_tokens, completion_tokens, cached_tokens, confidence
+        FROM query_log
+        WHERE id = #{id} AND tenant_id = #{tenantId}
+    </select>
+
+    <!-- 分页列表。 -->
+    <!-- 超管专用：不按租户过滤。 -->
+    <select id="selectDetailAnyTenant" resultMap="DetailMap">
+        SELECT
+        <include refid="Brief_Column_List"/>,
+        sql_text, sql_params::text AS sql_params, ir::text AS ir, channel, model_version, model_mode, rounds, row_count,
+        elapsed_ms, cache_hit, cache_miss_reason, clarify_rounds,
+        prompt_tokens, completion_tokens, cached_tokens, confidence
+        FROM query_log
+        WHERE id = #{id}
+    </select>
+
+    <select id="selectPage" resultMap="BriefMap">
+        SELECT
+        <include refid="Brief_Column_List"/>
+        FROM query_log
+        WHERE dataset_id = #{datasetCode} AND tenant_id = #{tenantId}
+        <if test="outcome != null and outcome != ''">AND outcome = #{outcome}</if>
+        ORDER BY id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countPage" resultType="int">
+        SELECT count(*) FROM query_log
+        WHERE dataset_id = #{datasetCode} AND tenant_id = #{tenantId}
+        <if test="outcome != null and outcome != ''">AND outcome = #{outcome}</if>
+    </select>
+
+    <!-- 按天聚合。 -->
+    <select id="selectDailyStats" resultType="java.util.LinkedHashMap">
+        SELECT to_char(date_trunc('day', created_at), 'YYYY-MM-DD') AS date,
+               count(*) AS total,
+               count(*) FILTER (WHERE outcome = 'OK') AS ok,
+               count(*) FILTER (WHERE outcome = 'REFUSED') AS refused,
+               count(*) FILTER (WHERE outcome = 'FAILED') AS failed
+        FROM query_log
+        WHERE dataset_id = #{datasetCode} AND tenant_id = #{tenantId}
+          AND created_at >= CURRENT_DATE - (#{days} || ' days')::interval
+        GROUP BY 1
+        ORDER BY 1
+    </select>
+
+    <select id="selectChannelStats" resultType="java.util.LinkedHashMap">
+        SELECT COALESCE(channel, 'NONE') AS channel, count(*) AS total
+        FROM query_log
+        WHERE dataset_id = #{datasetCode} AND tenant_id = #{tenantId}
+          AND created_at >= CURRENT_DATE - (#{days} || ' days')::interval
+        GROUP BY 1
+        ORDER BY 2 DESC
+    </select>
+
+</mapper>

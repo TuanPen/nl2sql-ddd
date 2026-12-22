@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="vip.changpeng.nl2sql.infrastructure.dao.IDatasourceDao">
+
+    <resultMap id="DatasourceMap" type="vip.changpeng.nl2sql.infrastructure.dao.po.DatasourcePO">
+        <id column="id" property="id"/>
+        <result column="code" property="code"/>
+        <result column="name" property="name"/>
+        <result column="jdbc_url" property="jdbcUrl"/>
+        <result column="username" property="username"/>
+        <result column="password_enc" property="passwordEnc"/>
+        <result column="key_version" property="keyVersion"/>
+        <result column="dialect" property="dialect"/>
+        <result column="db_product" property="dbProduct"/>
+        <result column="db_version" property="dbVersion"/>
+        <result column="pool_max" property="poolMax"/>
+        <result column="conn_timeout_ms" property="connTimeoutMs"/>
+        <result column="idle_timeout_ms" property="idleTimeoutMs"/>
+        <result column="max_lifetime_ms" property="maxLifetimeMs"/>
+        <result column="query_timeout_s" property="queryTimeoutS"/>
+        <result column="max_rows" property="maxRows"/>
+        <result column="read_only" property="readOnly"/>
+        <result column="status" property="status"/>
+        <result column="revision" property="revision"/>
+        <result column="created_at" property="createdAt"/>
+        <result column="updated_at" property="updatedAt"/>
+        <result column="tenant_id" property="tenantId"/>
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        id, code, name, jdbc_url, username, password_enc, key_version, dialect,
+        db_product, db_version, pool_max, conn_timeout_ms, idle_timeout_ms, max_lifetime_ms,
+        query_timeout_s, max_rows, read_only, status, revision, created_at, updated_at, tenant_id
+    </sql>
+
+    <select id="selectById" resultMap="DatasourceMap">
+        SELECT
+        <include refid="Base_Column_List"/>
+        FROM datasource
+        WHERE id = #{id}
+    </select>
+
+    <select id="selectByCode" resultMap="DatasourceMap">
+        SELECT
+        <include refid="Base_Column_List"/>
+        FROM datasource
+        WHERE code = #{code}
+    </select>
+
+    <select id="selectActive" resultMap="DatasourceMap">
+        SELECT
+        <include refid="Base_Column_List"/>
+        FROM datasource
+        WHERE status = 'active'
+        <if test="tenantId != null">
+            AND tenant_id = #{tenantId}
+        </if>
+        ORDER BY id
+    </select>
+
+    <!-- 管理台清单：含停用。 -->
+    <select id="selectAll" resultMap="DatasourceMap">
+        SELECT
+        <include refid="Base_Column_List"/>
+        FROM datasource
+        <where>
+            <if test="tenantId != null">
+                tenant_id = #{tenantId}
+            </if>
+        </where>
+        ORDER BY id
+    </select>
+
+    <!-- revision 交给库自增（默认值 1），不在 Java 里算： 并发新建时"先查 max 再 +1"会撞同一个数，而它在这里没有唯一约束，撞了也不会报错。 -->
+    <insert id="insert" parameterType="vip.changpeng.nl2sql.infrastructure.dao.po.DatasourcePO"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO datasource
+        (code, name, jdbc_url, username, password_enc, key_version, dialect,
+        pool_max, conn_timeout_ms, idle_timeout_ms, max_lifetime_ms, query_timeout_s, max_rows,
+        read_only, status, tenant_id)
+        VALUES
+        (#{code}, #{name}, #{jdbcUrl}, #{username}, #{passwordEnc}, #{keyVersion}, #{dialect},
+        #{poolMax}, #{connTimeoutMs}, #{idleTimeoutMs}, #{maxLifetimeMs}, #{queryTimeoutS}, #{maxRows},
+        #{readOnly}, #{status}, #{tenantId})
+    </insert>
+
+    <!-- 改配置。 -->
+    <update id="update" parameterType="vip.changpeng.nl2sql.infrastructure.dao.po.DatasourcePO">
+        UPDATE datasource SET
+        name = #{name},
+        jdbc_url = #{jdbcUrl},
+        username = #{username},
+        password_enc = COALESCE(#{passwordEnc,jdbcType=VARCHAR}, password_enc),
+        key_version = COALESCE(#{keyVersion,jdbcType=INTEGER}, key_version),
+        dialect = COALESCE(#{dialect,jdbcType=VARCHAR}, dialect),
+        pool_max = #{poolMax},
+        conn_timeout_ms = #{connTimeoutMs},
+        idle_timeout_ms = #{idleTimeoutMs},
+        max_lifetime_ms = #{maxLifetimeMs},
+        query_timeout_s = #{queryTimeoutS},
+        max_rows = #{maxRows},
+        read_only = #{readOnly},
+        status = #{status},
+        revision = revision + 1,
+        updated_at = now()
+        WHERE code = #{code}
+        AND tenant_id = #{tenantId}
+    </update>
+
+    <update id="updateStatus">
+        UPDATE datasource SET
+        status = #{status},
+        revision = revision + 1,
+        updated_at = now()
+        WHERE code = #{code}
+        AND tenant_id = #{tenantId}
+    </update>
+    <!-- 配额计数：停用的也计数（只有删除才算让出名额，而删除在本系统里就是停用）。 -->
+    <select id="countByTenant" resultType="int">
+        SELECT count(*) FROM datasource WHERE tenant_id = #{tenantId}
+    </select>
+
+</mapper>

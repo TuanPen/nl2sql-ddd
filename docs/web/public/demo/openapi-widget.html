@@ -1,0 +1,884 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>问一问 · 悬浮小部件</title>
+<!-- 「问一问」外挂形态：右下角悬浮客服按钮 + 点击展开的问答面板。 -->
+<style>
+  /* ───────── 宿主页面示意（仅本演示页使用；做成 SDK 时整块删掉） ───────── */
+  .host-page { min-height: 100vh; background: #f5f7fa; color: #303133;
+    font: 14px/1.7 -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; }
+  .host-top { height: 52px; background: #fff; border-bottom: 1px solid #e4e7ed;
+    display: flex; align-items: center; padding: 0 28px; gap: 24px; }
+  .host-logo { font-weight: 700; font-size: 15px; color: #1f6feb; }
+  .host-nav { color: #909399; font-size: 13px; }
+  .host-main { max-width: 860px; margin: 0 auto; padding: 48px 24px 120px; }
+  .host-main h1 { font-size: 22px; margin: 0 0 10px; }
+  .host-main p { color: #606266; margin: 0 0 10px; }
+  .host-tip { margin-top: 26px; padding: 14px 18px; background: #eef3ff;
+    border: 1px solid #d7e4fb; border-radius: 10px; color: #1a4f9c; font-size: 13px; }
+  .host-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 28px; }
+  .host-card { background: #fff; border: 1px solid #e4e7ed; border-radius: 10px; padding: 18px; }
+  .host-card .ln { height: 10px; border-radius: 5px; background: #eef0f4; margin: 10px 0; }
+  .host-card .ln.s { width: 60%; } .host-card .ln.m { width: 82%; }
+  .host-code { font-family: ui-monospace, Consolas, monospace; font-size: 12.5px;
+    background: #f2f4f7; padding: 1px 5px; border-radius: 4px; }
+
+  /* ───────── 组件样式：全部限定在 #nl2sql-widget 内 ───────── */
+  #nl2sql-widget {
+    --nw-primary: #1f6feb; --nw-primary-d: #1a5fd0; --nw-line: #e4e7ed;
+    --nw-text: #303133; --nw-sub: #909399; --nw-ok: #2e9b5f; --nw-bad: #d64545;
+    font: 13.5px/1.6 -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+    color: var(--nw-text);
+  }
+  #nl2sql-widget * { box-sizing: border-box; }
+  #nl2sql-widget button { font: inherit; cursor: pointer; border-radius: 8px;
+    padding: 7px 14px; border: 1px solid var(--nw-primary);
+    background: var(--nw-primary); color: #fff; }
+  #nl2sql-widget button:hover { background: var(--nw-primary-d); }
+  #nl2sql-widget button:disabled { opacity: .55; cursor: not-allowed; }
+  #nl2sql-widget button.nw-ghost { background: #fff; color: var(--nw-primary); }
+  #nl2sql-widget button.nw-ghost:hover { background: #eef3ff; }
+  #nl2sql-widget input, #nl2sql-widget select, #nl2sql-widget textarea {
+    font: inherit; color: var(--nw-text); background: #fff; width: 100%;
+    border: 1px solid var(--nw-line); border-radius: 8px; padding: 8px 10px; outline: none; }
+  #nl2sql-widget input:focus, #nl2sql-widget textarea:focus { border-color: var(--nw-primary); }
+  #nl2sql-widget .nw-sub { color: var(--nw-sub); font-size: 12px; }
+  #nl2sql-widget .nw-mono { font-family: ui-monospace, Consolas, monospace; }
+
+  /* 悬浮客服按钮 */
+  #nl2sql-widget .nw-fab {
+    position: fixed; right: 24px; bottom: 24px; z-index: 2147483000;
+    width: 56px; height: 56px; padding: 0; border: 0; border-radius: 50%;
+    background: var(--nw-primary); color: #fff;
+    box-shadow: 0 8px 24px rgba(31,111,235,.36);
+    display: flex; align-items: center; justify-content: center;
+    transition: transform .18s ease, box-shadow .18s ease;
+  }
+  #nl2sql-widget .nw-fab:hover { transform: translateY(-2px) scale(1.05);
+    box-shadow: 0 12px 30px rgba(31,111,235,.45); background: var(--nw-primary-d); }
+  #nl2sql-widget .nw-fab svg { width: 25px; height: 25px; }
+  #nl2sql-widget .nw-fab .nw-ic-close { display: none; }
+  #nl2sql-widget .nw-fab.is-open .nw-ic-chat { display: none; }
+  #nl2sql-widget .nw-fab.is-open .nw-ic-close { display: block; }
+  #nl2sql-widget .nw-fab .nw-dot {
+    position: absolute; right: 3px; top: 3px; width: 11px; height: 11px;
+    border-radius: 50%; background: #36c17a; border: 2px solid #fff; }
+  #nl2sql-widget .nw-fab.is-open .nw-dot { display: none; }
+  #nl2sql-widget .nw-fab-label {
+    position: fixed; right: 90px; bottom: 38px; z-index: 2147483000;
+    background: #fff; color: var(--nw-text); border: 1px solid var(--nw-line);
+    border-radius: 8px; padding: 6px 12px; font-size: 12.5px;
+    box-shadow: 0 4px 14px rgba(0,0,0,.08); white-space: nowrap;
+    opacity: 0; transform: translateX(6px); pointer-events: none;
+    transition: opacity .18s ease, transform .18s ease; }
+  #nl2sql-widget .nw-fab:hover + .nw-fab-label { opacity: 1; transform: translateX(0); }
+  #nl2sql-widget .nw-fab.is-open + .nw-fab-label { display: none; }
+
+  /* 面板 */
+  #nl2sql-widget .nw-panel {
+    position: fixed; right: 24px; bottom: 92px; z-index: 2147483001;
+    width: 400px; height: min(620px, calc(100vh - 130px));
+    background: #fff; border: 1px solid var(--nw-line); border-radius: 14px;
+    box-shadow: 0 16px 48px rgba(16,32,64,.20);
+    display: flex; flex-direction: column; overflow: hidden;
+    opacity: 0; visibility: hidden; transform: translateY(14px) scale(.97);
+    transform-origin: bottom right;
+    transition: opacity .2s ease, transform .2s ease, visibility .2s; }
+  #nl2sql-widget .nw-panel.is-open { opacity: 1; visibility: visible; transform: none; }
+  #nl2sql-widget .nw-head {
+    flex: 0 0 auto; padding: 12px 14px; background: var(--nw-primary); color: #fff;
+    display: flex; align-items: center; gap: 8px; }
+  #nl2sql-widget .nw-head-txt { flex: 1; min-width: 0; }
+  #nl2sql-widget .nw-head-txt b { display: block; font-size: 15px; font-weight: 600; }
+  #nl2sql-widget .nw-head-txt span { display: block; font-size: 11.5px; opacity: .85;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #nl2sql-widget .nw-icon { flex: 0 0 auto; width: 30px; height: 30px; padding: 0;
+    border: 0; background: transparent; color: #fff; border-radius: 6px;
+    display: flex; align-items: center; justify-content: center; font-size: 18px; line-height: 1; }
+  #nl2sql-widget .nw-icon:hover { background: rgba(255,255,255,.18); }
+  #nl2sql-widget .nw-icon svg { width: 16px; height: 16px; }
+
+  #nl2sql-widget .nw-body { flex: 1 1 auto; overflow-y: auto; padding: 14px; }
+  #nl2sql-widget .nw-foot { flex: 0 0 auto; padding: 10px 14px 12px;
+    border-top: 1px solid var(--nw-line); background: #fafbfc; }
+  #nl2sql-widget .nw-foot textarea { resize: none; min-height: 54px; max-height: 110px; }
+  #nl2sql-widget .nw-foot-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+  #nl2sql-widget .nw-foot-row .nw-hint { flex: 1; }
+
+  /* 接入配置 */
+  #nl2sql-widget .nw-field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 10px; }
+  #nl2sql-widget .nw-field label { font-size: 12px; color: var(--nw-sub); }
+  #nl2sql-widget .nw-btn-wide { width: 100%; }
+  #nl2sql-widget .nw-cfg-note { margin-top: 10px; font-size: 11.5px; color: var(--nw-sub); line-height: 1.6; }
+
+  /* 提示条 */
+  #nl2sql-widget .nw-banner { display: none; border-radius: 8px; padding: 9px 11px;
+    margin-bottom: 12px; font-size: 12.5px; }
+  #nl2sql-widget .nw-banner.show { display: block; }
+  #nl2sql-widget .nw-banner.err { background: #fdecec; color: #a12b2b; border: 1px solid #f5c6c6; }
+  #nl2sql-widget .nw-banner.info { background: #eef3ff; color: #1a4f9c; border: 1px solid #cfdffb; }
+
+  /* 推荐问句 / 引导 */
+  #nl2sql-widget .nw-chips { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 12px; }
+  #nl2sql-widget .nw-chip { border: 1px solid var(--nw-line); background: #fafbfc;
+    color: var(--nw-text); border-radius: 999px; padding: 5px 11px; font-size: 12px; cursor: pointer; }
+  #nl2sql-widget .nw-chip:hover { border-color: var(--nw-primary); color: var(--nw-primary); }
+  #nl2sql-widget .nw-intro { padding: 16px; background: #f7f9fc; border: 1px dashed #dfe5ee;
+    border-radius: 8px; font-size: 13px; color: #606266; }
+  #nl2sql-widget .nw-intro b { display: block; color: var(--nw-text); margin-bottom: 4px; }
+
+  /* 进度 */
+  #nl2sql-widget .nw-steps { display: flex; gap: 4px; margin: 10px 0; flex-wrap: wrap; }
+  #nl2sql-widget .nw-step { font-size: 11px; color: var(--nw-sub);
+    border: 1px solid var(--nw-line); border-radius: 999px; padding: 2px 9px; }
+  #nl2sql-widget .nw-step.on { color: var(--nw-primary); border-color: var(--nw-primary); background: #eef3ff; }
+
+  /* 答案区 */
+  #nl2sql-widget .nw-answer { background: #f7f9fc; border: 1px solid var(--nw-line);
+    border-radius: 8px; padding: 11px 13px; font-size: 13.5px; }
+  #nl2sql-widget .nw-answer.streaming .nw-a-text::after {
+    content: ""; display: inline-block; width: 5px; height: 13px; margin-left: 2px;
+    vertical-align: -2px; background: var(--nw-primary); animation: nwBlink 1s steps(2,start) infinite; }
+  @keyframes nwBlink { to { visibility: hidden; } }
+  #nl2sql-widget .nw-muted { color: var(--nw-sub); }
+  #nl2sql-widget .nw-caliber { margin-top: 7px; font-size: 12px; color: var(--nw-sub); }
+  #nl2sql-widget .nw-meta { margin-top: 9px; padding-top: 8px; border-top: 1px dashed #e5e8ee;
+    display: flex; flex-wrap: wrap; gap: 10px; font-size: 12px; color: var(--nw-sub); }
+  #nl2sql-widget .nw-meta b { color: #606266; font-weight: 600; }
+
+  #nl2sql-widget .nw-viznote { font-size: 12px; color: var(--nw-sub); margin: 8px 0; }
+  #nl2sql-widget .nw-empty { padding: 14px; background: #fafafa; border-radius: 6px; }
+  #nl2sql-widget .nw-kpi-card { padding: 16px 18px; background: #f7f9ff; border-radius: 6px; margin-top: 10px; }
+  #nl2sql-widget .nw-kpi-num { font-size: 32px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.2; }
+  #nl2sql-widget .nw-kpi-lbl { margin-top: 5px; font-size: 12.5px; color: #606266; }
+  #nl2sql-widget .nw-kpi-cal { margin-top: 3px; font-size: 11.5px; color: var(--nw-sub); }
+  #nl2sql-widget .nw-list-card { padding: 13px 14px; background: #fafafa; border-radius: 4px; margin-top: 10px; }
+  #nl2sql-widget .nw-list-title { font-weight: 600; font-size: 13px; margin-bottom: 8px; }
+  #nl2sql-widget .nw-list-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  #nl2sql-widget .nw-list-chips .tag { font-size: 12px; background: #eef3ff; color: var(--nw-primary);
+    border-radius: 999px; padding: 3px 10px; }
+  #nl2sql-widget .nw-chartbox { margin-top: 6px; }
+  #nl2sql-widget .nw-chartbox svg { width: 100%; height: auto; display: block; }
+  #nl2sql-widget .nw-resbar { display: flex; align-items: center; justify-content: space-between; margin: 12px 0 6px; }
+  #nl2sql-widget .nw-ptitle { font-weight: 600; font-size: 13px; }
+  #nl2sql-widget .nw-scroll { overflow: auto; max-height: 220px; }
+  #nl2sql-widget table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  #nl2sql-widget th, #nl2sql-widget td { text-align: left; padding: 6px 7px;
+    border-bottom: 1px solid var(--nw-line); white-space: nowrap; }
+  #nl2sql-widget th { color: var(--nw-sub); font-weight: 500; font-size: 12px; }
+  #nl2sql-widget td.num, #nl2sql-widget th.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+  /* clarify / 反馈 */
+  #nl2sql-widget .nw-clarify { margin-top: 10px; padding: 11px; background: #f5f8ff;
+    border: 1px solid #dbe6fb; border-radius: 8px; }
+  #nl2sql-widget .nw-cq { margin-bottom: 10px; }
+  #nl2sql-widget .nw-cq .q-text { font-weight: 600; font-size: 12.5px; margin-bottom: 5px; }
+  #nl2sql-widget .nw-cq .opt { display: inline-block; border: 1px solid var(--nw-line);
+    background: #fff; color: var(--nw-text); border-radius: 999px; padding: 3px 10px;
+    margin: 0 6px 5px 0; font-size: 12px; cursor: pointer; }
+  #nl2sql-widget .nw-cq .opt:hover, #nl2sql-widget .nw-cq .opt.on { border-color: var(--nw-primary); color: var(--nw-primary); }
+  #nl2sql-widget .nw-clarify .ctip { font-size: 11.5px; color: var(--nw-sub); }
+  #nl2sql-widget .nw-fb { display: flex; gap: 6px; align-items: center; margin-top: 11px; flex-wrap: wrap; }
+  #nl2sql-widget .nw-fb button { padding: 3px 9px; font-size: 11.5px; }
+
+  /* 窄屏 */
+  @media (max-width: 480px) {
+    #nl2sql-widget .nw-fab { right: 16px; bottom: 16px; }
+    #nl2sql-widget .nw-fab-label { display: none; }
+    #nl2sql-widget .nw-panel { right: 12px; left: 12px; width: auto;
+      bottom: 82px; height: calc(100vh - 100px); }
+  }
+</style>
+</head>
+<body>
+<div class="host-page">
+  <div class="host-top"><span class="host-logo">示例业务系统</span>
+    <span class="host-nav">首页</span><span class="host-nav">报表</span><span class="host-nav">设置</span></div>
+  <div class="host-main">
+    <h1>这是一个第三方业务页面（示意）</h1>
+    <p>「问一问」以悬浮小部件的形式挂在右下角：平时只有一个客服按钮，点开才展开问答面板。</p>
+    <p>组件样式全部限定在 <span class="host-code">#nl2sql-widget</span> 作用域内，不会覆盖宿主页面的按钮、输入框等全局样式。</p>
+    <div class="host-tip">点右下角的蓝色按钮打开问一问。若已在 URL 里带了应用凭证，首次打开会自动换取令牌，直接就能提问。</div>
+    <div class="host-cards">
+      <div class="host-card"><b>今日概览</b><div class="ln m"></div><div class="ln s"></div></div>
+      <div class="host-card"><b>待办事项</b><div class="ln s"></div><div class="ln m"></div></div>
+      <div class="host-card"><b>最近动态</b><div class="ln m"></div><div class="ln s"></div></div>
+    </div>
+  </div>
+</div>
+
+<!-- ───────── 问一问悬浮小部件（SDK 交付时只保留这一段 + 上面的组件样式） ───────── -->
+<div id="nl2sql-widget">
+  <button class="nw-fab" id="nwFab" aria-label="打开问一问" aria-expanded="false" title="问一问">
+    <svg class="nw-ic-chat" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+      stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8v.5z"/>
+    </svg>
+    <svg class="nw-ic-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+      stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+    <span class="nw-dot"></span>
+  </button>
+  <span class="nw-fab-label">有数据问题？问一问</span>
+
+  <section class="nw-panel" id="nwPanel" role="dialog" aria-label="问一问" aria-hidden="true">
+    <header class="nw-head">
+      <div class="nw-head-txt"><b id="title">问一问</b><span id="welcome">数据问答助手</span></div>
+      <button class="nw-icon" id="nwCfgBtn" title="接入设置" aria-label="接入设置">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5v.2a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.6-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5v-.2a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1h.2a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>
+        </svg>
+      </button>
+      <button class="nw-icon" id="nwClose" title="收起" aria-label="收起">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+          stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </header>
+
+    <div class="nw-body" id="nwBody">
+      <div id="banner" class="nw-banner err"></div>
+
+      <!-- 接入配置：未连接时显示；已连接后可从右上角齿轮再打开 -->
+      <div id="loginCard">
+        <div class="nw-field"><label>平台地址（留空 = 同源）</label>
+          <input id="base" placeholder="https://your-platform.example.com" /></div>
+        <div class="nw-field"><label>client_id</label>
+          <input id="clientId" autocomplete="off" placeholder="nl2sql_xxxxxxxx" /></div>
+        <div class="nw-field"><label>client_secret</label>
+          <input id="clientSecret" type="password" autocomplete="off" placeholder="sk_live_..." /></div>
+        <div class="nw-field"><label>终端用户标识（可选，X-User-Ref）</label>
+          <input id="userRef" placeholder="例如工号 / 用户 ID" /></div>
+        <button class="nw-btn-wide" id="btnLogin">换取令牌</button>
+        <div class="nw-cfg-note">
+          正式业务应由对接方服务端换取 token 再代理 API，秘钥不进浏览器（docs/35 §11.3）。
+          这里为便于演示支持直连；凭证只放内存，不写 localStorage。
+        </div>
+      </div>
+
+      <!-- 问答视图 -->
+      <div id="app" hidden>
+        <div class="nw-chips" id="chips"></div>
+        <div class="nw-intro" id="intro"><b>想了解什么数据？</b>
+          试试上面的推荐问句，或在下面直接输入一句话。<br />
+          <span class="nw-sub">Ctrl / ⌘ + Enter 也可以直接提问</span></div>
+
+        <div class="nw-steps" id="steps"></div>
+
+        <div id="result" hidden>
+          <div class="nw-answer" id="answerBox">
+            <div class="nw-a-text" id="answerText"></div>
+            <div class="nw-caliber" id="caliberText"></div>
+            <div class="nw-meta" id="metaText"></div>
+          </div>
+          <div id="vizArea"></div>
+          <div class="nw-fb" id="fbRow" hidden>
+            <span class="nw-sub">这条答案：</span>
+            <button class="nw-ghost" data-verdict="GOOD">有用</button>
+            <button class="nw-ghost" data-verdict="WRONG_ANSWER">答错了</button>
+            <button class="nw-ghost" data-verdict="WRONG_CALIBER">口径不对</button>
+            <button class="nw-ghost" data-verdict="TOO_SLOW">太慢</button>
+            <span class="nw-sub" id="fbDone"></span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <footer class="nw-foot" id="foot" hidden>
+      <textarea id="question" placeholder="例如：今年订单总额"></textarea>
+      <div class="nw-foot-row">
+        <span class="nw-sub nw-hint" id="askHint"></span>
+        <button class="nw-ghost" id="btnStop" hidden>停止</button>
+        <button id="btnAsk">提问</button>
+      </div>
+    </footer>
+  </section>
+</div>
+
+<script>
+"use strict";
+
+/* 状态 / 工具 */
+
+const state = {
+  base: "", token: "", tokenExpiresAt: 0, profile: null, userRef: "",
+  lastQueryLogId: null, refreshing: null, ctl: null,
+  connected: false, connecting: false
+};
+
+const $ = (id) => document.getElementById(id);
+const esc = (v) => String(v == null ? "" : v).replace(/[&<>"]/g, (c) =>
+  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+function showError(m) { const b = $("banner"); b.className = "nw-banner err show"; b.textContent = m; }
+function showInfo(m)  { const b = $("banner"); b.className = "nw-banner info show"; b.textContent = m; }
+function clearBanner(){ const b = $("banner"); b.className = "nw-banner"; b.textContent = ""; }
+
+class ApiError extends Error {
+  constructor(body, status, retryAfter) {
+    super(body.error || ("HTTP " + status));
+    this.status = status; this.stage = body.stage || ""; this.hint = body.hint || "";
+    this.retryAfter = retryAfter || "";
+  }
+}
+
+async function api(path, options) {
+  options = options || {};
+  const headers = Object.assign({}, options.headers || {});
+  if (state.token) headers["Authorization"] = "Bearer " + state.token;
+  if (state.userRef) headers["X-User-Ref"] = state.userRef;
+  const res = await fetch((state.base || "") + path, Object.assign({}, options, { headers }));
+  if (res.status === 401 && !options.__retried) {
+    await refreshToken();
+    return api(path, Object.assign({}, options, { __retried: true }));
+  }
+  const text = await res.text();
+  let body = {};
+  try { body = text ? JSON.parse(text) : {}; } catch (e) { body = { error: text.slice(0, 200) }; }
+  if (!res.ok) throw new ApiError(body, res.status, res.headers.get("Retry-After"));
+  return body;
+}
+
+async function fetchToken() {
+  const form = new URLSearchParams();
+  form.set("grant_type", "client_credentials");
+  form.set("client_id", $("clientId").value.trim());
+  form.set("client_secret", $("clientSecret").value.trim());
+  const res = await fetch((state.base || "") + "/openapi/v1/oauth/token", {
+    method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: form.toString() });
+  const text = await res.text();
+  let body = {}; try { body = text ? JSON.parse(text) : {}; } catch (e) { body = { error: text.slice(0, 200) }; }
+  if (!res.ok) throw new ApiError(body, res.status, res.headers.get("Retry-After"));
+  state.token = body.access_token;
+  state.tokenExpiresAt = Date.now() + (body.expires_in || 0) * 1000;
+  return body;
+}
+function refreshToken() {
+  if (!state.refreshing) state.refreshing = fetchToken().finally(() => { state.refreshing = null; });
+  return state.refreshing;
+}
+
+function describe(e) {
+  if (!(e instanceof ApiError)) return "网络或脚本错误：" + (e && e.message ? e.message : e);
+  if (e.status === 401) return "令牌无效或应用已停用（401）：确认应用状态，或重新换 token";
+  if (e.status === 403) return "缺少 scope 或租户已停用（403）：" + (e.hint || "");
+  if (e.status === 404) return "业务域不存在或已停用（404）：找平台确认域状态";
+  if (e.status === 429) return "超出 QPS（429），" + (e.retryAfter ? e.retryAfter + " 秒后重试" : "退避后重试");
+  if (e.stage === "UNSUPPORTED") return e.message;
+  if (e.status === 422) return "这次没问出来（" + (e.stage || "422") + "）：" + e.message + (e.hint ? " —— " + e.hint : "");
+  return (e.stage ? "[" + e.stage + "] " : "") + e.message;
+}
+
+/* ===================================================================== 数字格式化（docs/35 §11.2.7） */
+
+function fullNum(v) {
+  if (v === null || v === undefined) return "—";
+  if (v === "") return "（空）";
+  const n = Number(v);
+  if (isNaN(n)) return String(v);
+  const s = Number.isInteger(n) ? String(n) : String(Math.round(n * 100) / 100);
+  const [i, d] = s.split(".");
+  const sign = i.startsWith("-") ? "-" : "";
+  const abs = sign ? i.slice(1) : i;
+  return sign + abs.replace(/\B(?=(\d{3})+(?!\d))/g, ",") + (d ? "." + d : "");
+}
+function shortNum(v) {
+  const n = Number(v);
+  if (isNaN(n)) return "—";
+  const a = Math.abs(n);
+  if (a >= 1e8) return (Math.round(n / 1e8 * 100) / 100) + "亿";
+  if (a >= 1e4) return (Math.round(n / 1e4 * 100) / 100) + "万";
+  return fullNum(n);
+}
+
+/* ===================================================================== 七态判定（docs/35 §11.2） */
+
+function metricColsOf(result) { return (result.metricCols || []).filter(Boolean); }
+function dimColsOf(result) {
+  const m = metricColsOf(result);
+  return (result.columns || []).filter(c => m.indexOf(c) < 0);
+}
+
+/**
+ * 二维 rows → 对象数组。**只在收帧处调一次**，下游全部按对象取值。
+ *
+ * <p>不这么做的后果实测过：答案说"共 21 组"，结果区却显示"没有符合条件的记录"，
+ * 因为 `rows.every(r => r[metric] == null)` 在二维数组上恒为 true
+ * （r["销售额"] 是 undefined）→ 被判成"每个指标都是空" → 走了空态分支。
+ */
+function normalizeResult(d) {
+  if (!d) return d;
+  const cols = d.columns || [];
+  const rows = d.rows || [];
+  if (!rows.length || !Array.isArray(rows[0])) return d;   // 已经是对象或空：不动
+  const objs = rows.map(r => {
+    const o = {};
+    cols.forEach((c, i) => { o[c] = i < r.length ? r[i] : null; });
+    return o;
+  });
+  return Object.assign({}, d, { rows: objs });
+}
+
+function decide(result) {  const cols = result.columns || [];
+  const rows = result.rows || [];
+  const metricCols = metricColsOf(result).filter(c => cols.indexOf(c) >= 0);
+  const dimCols = cols.filter(c => metricCols.indexOf(c) < 0);
+  const hint = result.vizHint || null;
+
+  if (!rows.length) return { view: "V0", kind: "none", reason: "没有符合条件的记录" };
+  if (!metricCols.length) return { view: "V7", kind: "list", reason: "" };
+  const allNull = rows.every(r => metricCols.every(c => r[c] === null || r[c] === undefined));
+  if (allNull) return { view: "V0", kind: "none", reason: "没有符合条件的记录" };
+  if (!dimCols.length && rows.length === 1) return { view: "V1", kind: "kpi", reason: "" };
+  if (hint && hint.kind === "none") return { view: "V6", kind: "none", reason: hint.reason || "这个结果不方便画成图" };
+  if (dimCols.length >= 2) return { view: "V6", kind: "none", reason: "按 " + dimCols.length + " 个维度交叉分组，一维图表表达不了" };
+  if (!dimCols.length) return { view: "V6", kind: "none", reason: "结果只有指标列，没有可对比的维度" };
+  const dim = dimCols[0];
+  const uniq = new Set(rows.map(r => String(r[dim] == null ? "" : r[dim])));
+  if (uniq.size < 2) {
+    const name = (result.labels && result.labels[dim]) || dim;
+    return { view: "V6", kind: "none", reason: "「" + name + "」只有 1 个取值，没有对比可画" };
+  }
+  // ★ 图类型只认 vizHint.kind，不猜、不看列名（docs/35 §11.2.3）
+  if (hint && hint.kind === "donut") return { view: "V3", kind: "donut", reason: "" };
+  if (hint && hint.kind === "line") return { view: "V4", kind: "line", reason: "" };
+  return { view: "V2", kind: "bar", reason: "" };
+}
+
+/* ===================================================================== 结果渲染 */
+
+function renderResult(d) {
+  const area = $("vizArea");
+  const decision = decide(d);
+
+  if (decision.view === "V0") {
+    area.innerHTML = '<div class="nw-empty"><div style="font-weight:600;margin-bottom:3px">没有符合条件的记录</div>'
+      + '<div class="nw-sub">' + esc(conditionsText(d)) + '</div></div>';
+    return;
+  }
+  if (decision.view === "V7") {
+    const dim = d.columns[0];
+    const vals = (d.rows || []).map(r => r[dim]).filter(v => v !== null && v !== undefined);
+    const lbl = (d.labels && d.labels[dim]) || dim;
+    area.innerHTML = '<div class="nw-list-card"><div class="nw-list-title">' + esc(lbl) + ' · 共 ' + vals.length + ' 个</div>'
+      + '<div class="nw-list-chips">' + vals.map(v => '<span class="tag">' + esc(v) + '</span>').join("") + '</div></div>';
+    return;
+  }
+  if (decision.view === "V1") {
+    const m = metricColsOf(d)[0];
+    const v = (d.rows[0] || {})[m];
+    const lbl = (d.labels && d.labels[m]) || m;
+    area.innerHTML = '<div class="nw-kpi-card"><div class="nw-kpi-num">' + fullNum(v) + '</div>'
+      + '<div class="nw-kpi-lbl">' + esc(lbl) + '</div>'
+      + (d.caliber ? '<div class="nw-kpi-cal">' + esc(d.caliber) + '</div>' : '') + '</div>';
+    return;
+  }
+  if (decision.view === "V6") {
+    area.innerHTML = '<div class="nw-viznote">为什么没画图：' + esc(decision.reason) + '</div>' + renderTable(d);
+    return;
+  }
+  area.innerHTML = '<div class="nw-chartbox">' + renderChart(d, decision) + '</div>' + renderTable(d);
+}
+
+function conditionsText(d) {
+  const bits = [];
+  if (d.timeText) bits.push("时间范围：" + d.timeText);
+  const labels = d.labels || {};
+  ((d.ir && d.ir.filters) || []).forEach(f => bits.push(labels[f.field] || f.field));
+  return bits.length ? "已应用的条件：" + bits.join("；") : "这次没有加时间或筛选条件";
+}
+
+function renderTable(d) {
+  const cols = d.columns || [];
+  const labels = d.labels || {};
+  const dims = dimColsOf(d);
+  const head = cols.map(c => '<th' + (dims.indexOf(c) < 0 ? ' class="num"' : '') + '>'
+    + esc(labels[c] || c) + "</th>").join("");
+  const rows = (d.rows || []).slice(0, 200).map(r =>
+    "<tr>" + cols.map(c => '<td' + (dims.indexOf(c) < 0 ? ' class="num"' : '') + '>'
+      + esc(fullNum(r[c])) + "</td>").join("") + "</tr>").join("");
+  const more = (d.rows || []).length > 200 ? '<div class="nw-sub">只渲染前 200 行</div>' : "";
+  return '<div class="nw-resbar"><span class="nw-ptitle">查询结果</span></div>'
+    + '<div class="nw-scroll"><table><thead><tr>' + head + '</tr></thead><tbody>' + rows + '</tbody></table></div>' + more;
+}
+
+/* ===================================================================== 自绘 SVG 图表（零依赖，尺寸按窄面板收敛） */
+
+const CHART = { barMax: 12, lineMax: 36, w: 360, h: 200, pad: { l: 44, r: 12, t: 12, b: 34 } };
+
+function renderChart(d, decision) {
+  const rows = d.rows || [];
+  const dim = dimColsOf(d)[0];
+  const metric = metricColsOf(d)[0];
+  const labels = d.labels || {};
+  const dimLabel = labels[dim] || dim;
+  const metLabel = labels[metric] || metric;
+
+  const truncate = decision.kind === "line" ? CHART.lineMax : CHART.barMax;
+  const sliced = rows.slice(0, truncate);
+  const hidden = rows.length - sliced.length;
+  const xs = sliced.map(r => r[dim] == null ? "" : String(r[dim]));
+  const ys = sliced.map(r => { const n = Number(r[metric]); return isNaN(n) ? 0 : n; });
+
+  const svg = decision.kind === "donut"
+    ? donutSvg(ys, xs) : cartesianSvg(decision.kind, xs, ys, dimLabel, metLabel);
+  const note = hidden > 0
+    ? '<div class="nw-viznote">共 ' + rows.length + ' 项，图里只画前 ' + truncate + ' 项，完整数据见表格</div>' : '';
+  return svg + note;
+}
+
+function cartesianSvg(kind, xs, ys, dimLabel, metLabel) {
+  const { w, h, pad } = CHART;
+  const plotW = w - pad.l - pad.r, plotH = h - pad.t - pad.b;
+  const max = Math.max(...ys, 0) || 1;
+  const n = xs.length;
+  const x = i => pad.l + (n <= 1 ? plotW / 2 : (i * plotW) / (n - 1));
+  const y = v => pad.t + plotH - (v / max) * plotH;
+
+  let ticks = "";
+  for (let g = 0; g <= 4; g++) {
+    const gy = pad.t + plotH - (g / 4) * plotH;
+    ticks += '<line x1="' + pad.l + '" y1="' + gy + '" x2="' + (pad.l + plotW) + '" y2="' + gy
+      + '" stroke="#eef0f4" stroke-width="1"/>'
+      + '<text x="' + (pad.l - 5) + '" y="' + (gy + 3.5) + '" text-anchor="end" font-size="10" fill="#909399">'
+      + shortNum((max / 4) * g) + '</text>';
+  }
+
+  let body = "";
+  if (kind === "line") {
+    const pts = ys.map((v, i) => x(i) + "," + y(v)).join(" ");
+    body = '<polyline points="' + pts + '" fill="none" stroke="#1f6feb" stroke-width="2"/>'
+      + ys.map((v, i) => '<circle cx="' + x(i) + '" cy="' + y(v) + '" r="2.6" fill="#1f6feb"/>').join("");
+  } else {
+    const bw = Math.min(34, (plotW / Math.max(n, 1)) * 0.6);
+    body = ys.map((v, i) =>
+      '<rect x="' + (x(i) - bw / 2) + '" y="' + y(v) + '" width="' + bw + '" height="' + (pad.t + plotH - y(v))
+      + '" rx="2" fill="#1f6feb"/>').join("");
+  }
+
+  const step = Math.max(1, Math.ceil(n / 8));
+  let xlabels = "";
+  for (let i = 0; i < n; i += step) {
+    xlabels += '<text x="' + x(i) + '" y="' + (h - 14) + '" text-anchor="middle" font-size="10" fill="#606266">'
+      + esc(axisLabel(xs[i])) + '</text>';
+  }
+  return '<svg viewBox="0 0 ' + w + ' ' + h + '" role="img" aria-label="' + esc(dimLabel + " / " + metLabel) + '">'
+    + ticks
+    + '<line x1="' + pad.l + '" y1="' + (pad.t + plotH) + '" x2="' + (pad.l + plotW) + '" y2="' + (pad.t + plotH) + '" stroke="#c8ccd4"/>'
+    + body + xlabels + '</svg>';
+}
+
+function donutSvg(vals, xs) {
+  const w = 330, h = 200, cx = 108, cy = 100, R = 76, r = 46;
+  const total = vals.reduce((a, b) => a + b, 0) || 1;
+  const colors = ["#1f6feb", "#2e9b5f", "#d98b1a", "#d64545", "#7b61d6", "#17a2b8", "#e87b3e", "#5f7d95"];
+  let angle = -Math.PI / 2, segs = "";
+  const arcs = [];
+  vals.forEach((v, i) => {
+    const a = (v / total) * Math.PI * 2;
+    const x1 = cx + R * Math.cos(angle), y1 = cy + R * Math.sin(angle);
+    const x2 = cx + R * Math.cos(angle + a), y2 = cy + R * Math.sin(angle + a);
+    const large = a > Math.PI ? 1 : 0;
+    const color = colors[i % colors.length];
+    segs += '<path d="M' + x1 + ',' + y1 + ' A' + R + ',' + R + ' 0 ' + large + ' 1 ' + x2 + ',' + y2
+      + ' L' + (cx + r * Math.cos(angle + a)) + ',' + (cy + r * Math.sin(angle + a))
+      + ' A' + r + ',' + r + ' 0 ' + large + ' 0 ' + (cx + r * Math.cos(angle)) + ',' + (cy + r * Math.sin(angle))
+      + ' Z" fill="' + color + '"/>';
+    arcs.push({ label: xs[i], val: vals[i], pct: (v / total) * 100, color });
+    angle += a;
+  });
+  let legend = "";
+  arcs.slice(0, 8).forEach((a, i) => {
+    legend += '<g transform="translate(198,' + (22 + i * 21) + ')">'
+      + '<rect width="10" height="10" rx="2" fill="' + a.color + '"/>'
+      + '<text x="15" y="9.5" font-size="10.5" fill="#606266">' + esc(truncate(a.label, 7))
+      + ' ' + a.pct.toFixed(1) + '%</text></g>';
+  });
+  return '<svg viewBox="0 0 ' + w + ' ' + h + '" role="img" aria-label="占比环形图">' + segs + legend + '</svg>';
+}
+
+function truncate(s, n) { s = String(s == null ? "" : s); return s.length > n ? s.slice(0, n) + "…" : s; }
+
+/** 窄面板里的 x 轴标签：月份/日期压成短写，别把 2026-01 截成看不懂的 "2026-…" */
+function axisLabel(s) {
+  s = String(s == null ? "" : s);
+  const mon = /^\d{4}-(\d{2})$/.exec(s);
+  if (mon) return Number(mon[1]) + "月";
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s.slice(5);
+  return truncate(s, 8);
+}
+
+/* ===================================================================== 流式问答（docs/35 §6） */
+
+function setSteps(stage) {
+  const order = ["recall", "ir", "validate", "sql", "result", "answer"];
+  const cn = { recall: "召回", ir: "理解", validate: "校验", sql: "编译", result: "出结果", answer: "完成" };
+  const idx = order.indexOf(stage);
+  $("steps").innerHTML = order.map((s, i) =>
+    '<span class="nw-step' + (i <= idx ? " on" : "") + '">' + cn[s] + '</span>').join("");
+}
+
+async function ask() {
+  const q = $("question").value.trim();
+  if (!q) { $("askHint").textContent = "先写一句问句"; return; }
+
+  stop();
+  $("askHint").textContent = "查询中…";
+  $("btnAsk").disabled = true;
+  $("btnStop").hidden = false;
+  $("intro").hidden = true;
+  $("result").hidden = false;
+  $("answerBox").classList.add("streaming");
+  $("answerText").innerHTML = '<span class="nw-muted">正在生成答案…</span>';
+  $("caliberText").textContent = "";
+  $("metaText").innerHTML = "";
+  $("vizArea").innerHTML = "";
+  $("steps").innerHTML = "";
+  $("fbRow").hidden = true;
+  $("fbDone").textContent = "";
+  state.lastQueryLogId = null;
+  clearBanner();
+
+  const controller = new AbortController();
+  state.ctl = controller;
+  let answerBuf = "", result = null;
+
+  const url = (state.base || "") + "/openapi/v1/ask/stream?question=" + encodeURIComponent(q);
+  const headers = { "Accept": "text/event-stream" };
+  if (state.token) headers["Authorization"] = "Bearer " + state.token;
+  if (state.userRef) headers["X-User-Ref"] = state.userRef;
+
+  try {
+    const res = await fetch(url, { headers, signal: controller.signal });
+    if (res.status === 401) { await refreshToken(); return ask(); }
+    if (!res.ok) {
+      const text = await res.text();
+      let b = {}; try { b = JSON.parse(text); } catch (e) { b = { error: text.slice(0, 200) }; }
+      throw new ApiError(b, res.status, res.headers.get("Retry-After"));
+    }
+
+    const reader = res.body.getReader();
+    const dec = new TextDecoder();
+    let buf = "", ev = null;
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      const lines = buf.split("\n"); buf = lines.pop();
+      for (const line of lines) {
+        const t = line.replace(/\r$/, "");
+        if (t.startsWith("event:")) ev = t.slice(6).trim();
+        else if (t.startsWith("data:")) {
+          let p = {}; try { p = JSON.parse(t.slice(5).trim()); } catch (e) { continue; }
+          if (ev === "delta") { answerBuf += p.text || ""; $("answerText").textContent = answerBuf; }
+          else if (ev === "done") { onDone(p); }
+          else if (ev === "fail") { throw new ApiError({ error: p.message, stage: p.stage, hint: p.hint }, 0); }
+          else if (ev === "clarify") { renderClarify(p); }
+          else if (ev === "stage") {
+            setSteps(p.stage);
+            if (p.stage === "result" && p.detail && p.detail.hidden !== true) {
+              // rows 是二维数组（服务端**有意**这么设计：列序是业务语义、
+              // 同名别名在 Map 里会互相覆盖），但下面所有渲染都是按对象取值
+              // （row[col] / r[dim]）。不转这一步，表格全空、图表没数据、
+              // 还会把"有 21 行"的结果判成"没有符合条件的记录"。
+              result = normalizeResult(p.detail);
+              renderResult(result);
+              renderMeta(result);
+            }
+          }
+        }
+      }
+    }
+    if (!$("answerText").textContent && !result) {
+      throw new ApiError({ error: "连接中断，没有收到完整结果" }, 0);
+    }
+  } catch (e) {
+    if (e && e.name === "AbortError") return;
+    $("answerText").textContent = "";
+    showError(describe(e));
+  } finally {
+    // 连续提问时旧流被 abort，它的 finally 会晚于新流启动。
+    // 只有仍持有当前 controller 的那次才能复位 UI，否则会把新请求的状态清掉。
+    if (state.ctl === controller) {
+      state.ctl = null;
+      $("answerBox").classList.remove("streaming");
+      $("btnAsk").disabled = false;
+      $("btnStop").hidden = true;
+      $("askHint").textContent = "";
+    }
+  }
+}
+
+function onDone(p) {
+  if (p.answer) $("answerText").textContent = p.answer;
+  if (p.queryLogId) state.lastQueryLogId = p.queryLogId;
+  setSteps("answer");
+  $("fbRow").hidden = !(state.lastQueryLogId && state.profile
+    && state.profile.features && state.profile.features.feedback);
+}
+
+function renderMeta(d) {
+  const bits = [];
+  if (d.caliber) bits.push('<span>口径：<b>' + esc(d.caliber) + '</b></span>');
+  if (d.timeText) bits.push('<span>时间范围：<b>' + esc(d.timeText) + '</b></span>');
+  if (d.rowCount != null) bits.push('<span>结果行数：<b>' + d.rowCount + '</b></span>');
+  $("metaText").innerHTML = bits.join("");
+}
+
+/* clarify：开放平台不签续答句柄，补完写进问句重发（docs/35 §6.4） */
+const clarifyPicked = {};
+function renderClarify(p) {
+  $("answerText").textContent = p.summary || "需要先补充一点信息";
+  const qs = p.questions || [];
+  $("vizArea").innerHTML = '<div class="nw-clarify">'
+    + qs.map((q, qi) => {
+      const opts = (q.options || []).map(o =>
+        '<span class="opt" data-qi="' + qi + '" data-v="' + esc(o.label) + '">' + esc(o.label) + '</span>').join("");
+      return '<div class="nw-cq"><div class="q-text">' + esc(q.text) + '</div><div>' + opts + '</div></div>';
+    }).join("")
+    + '<div class="ctip">补充后点「按补充重问」：平台不提供续答接口，把补充内容写进问题重新问一次。</div>'
+    + '<div style="margin-top:8px"><button class="nw-ghost" id="btnClarify">按补充重问</button></div></div>';
+  $("vizArea").querySelectorAll(".opt").forEach(el => {
+    el.addEventListener("click", () => {
+      clarifyPicked[el.dataset.qi] = el.dataset.v;
+      el.parentElement.querySelectorAll(".opt").forEach(o => o.classList.remove("on"));
+      el.classList.add("on");
+    });
+  });
+  const btn = $("btnClarify");
+  if (btn) btn.addEventListener("click", () => {
+    const picked = qs.map((q, qi) => clarifyPicked[qi] ? (q.text + "→" + clarifyPicked[qi]) : "").filter(Boolean);
+    if (!picked.length) return;
+    $("question").value = $("question").value.trim() + "（补充：" + picked.join("；") + "）";
+    ask();
+  });
+}
+
+function stop() { if (state.ctl) { state.ctl.abort(); state.ctl = null; } }
+
+/* ===================================================================== 反馈 */
+
+async function sendFeedback(verdict) {
+  if (!state.lastQueryLogId) return;
+  try {
+    await api("/openapi/v1/feedback", { method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ queryLogId: state.lastQueryLogId, verdict: verdict }) });
+    $("fbDone").textContent = "已记录，谢谢";
+  } catch (e) { $("fbDone").textContent = "反馈失败：" + describe(e); }
+}
+
+/* ===================================================================== 浮窗开关 */
+
+function openPanel() {
+  $("nwPanel").classList.add("is-open");
+  $("nwFab").classList.add("is-open");
+  $("nwPanel").setAttribute("aria-hidden", "false");
+  $("nwFab").setAttribute("aria-expanded", "true");
+  $("nwFab").setAttribute("aria-label", "收起问一问");
+  // 首次点开且有注入凭证 → 自动连，用户不用填表
+  if (CFG.clientId && CFG.clientSecret && !state.connected && !state.connecting
+      && CFG.autoConnect !== false) {
+    connect();
+  }
+}
+function closePanel() {
+  $("nwPanel").classList.remove("is-open");
+  $("nwFab").classList.remove("is-open");
+  $("nwPanel").setAttribute("aria-hidden", "true");
+  $("nwFab").setAttribute("aria-expanded", "false");
+  $("nwFab").setAttribute("aria-label", "打开问一问");
+}
+function togglePanel() {
+  $("nwPanel").classList.contains("is-open") ? closePanel() : openPanel();
+}
+
+/* ===================================================================== 连接 / 启动 */
+
+async function connect() {
+  if (state.connecting) return;
+  state.connecting = true;
+  clearBanner();
+  $("btnLogin").disabled = true;
+  try {
+    state.base = $("base").value.trim().replace(/\/$/, "");
+    state.userRef = $("userRef").value.trim();
+    await fetchToken();
+    const p = await api("/openapi/v1/profile");
+    state.profile = p.data || p;
+    state.connected = true;
+
+    const ui = state.profile.ui || {};
+    $("title").textContent = ui.title || "问一问";
+    $("welcome").textContent = ui.welcome || ("已连接 · " + (state.profile.appName || "业务域"));
+    $("question").placeholder = ui.placeholder || "例如：今年订单总额";
+    const tips = state.profile.suggestions || [];
+    $("chips").innerHTML = tips.length
+      ? tips.map(s => '<span class="nw-chip" data-q="' + esc(s) + '">' + esc(s) + "</span>").join("")
+      : "";
+    $("intro").innerHTML = "<b>" + esc(ui.welcome || "想了解什么数据？") + "</b>"
+      + (tips.length ? "试试上面的推荐问句，或在下面直接输入一句话。" : "在下面直接输入一句话就能查数。")
+      + '<br /><span class="nw-sub">Ctrl / ⌘ + Enter 也可以直接提问</span>';
+
+    $("loginCard").hidden = true;
+    $("app").hidden = false;
+    $("foot").hidden = false;
+    $("intro").hidden = false;
+    clearBanner();
+  } catch (e) { showError(describe(e)); }
+  finally { state.connecting = false; $("btnLogin").disabled = false; }
+}
+
+/** 凭证注入：URL 参数优先，其次 window.NL2SQL_WIDGET_CONFIG（SDK 形态用后者） */
+function readConfig() {
+  const cfg = {};
+  const q = new URLSearchParams(location.search);
+  const map = { base: "base", client_id: "clientId", client_secret: "clientSecret", user_ref: "userRef" };
+  Object.keys(map).forEach(k => { if (q.get(k)) cfg[map[k]] = q.get(k); });
+  const w = window.NL2SQL_WIDGET_CONFIG || {};
+  ["base", "clientId", "clientSecret", "userRef", "autoOpen"].forEach(k => {
+    if (w[k] != null && w[k] !== "") cfg[k] = w[k];
+  });
+  if (q.get("auto_open") === "1") cfg.autoOpen = true;
+  if (q.get("auto_connect") === "0") cfg.autoConnect = false;
+  if (w.autoConnect === false) cfg.autoConnect = false;
+  return cfg;
+}
+
+const CFG = readConfig();
+$("base").value = CFG.base || "";
+$("clientId").value = CFG.clientId || "";
+$("clientSecret").value = CFG.clientSecret || "";
+$("userRef").value = CFG.userRef || "";
+if (CFG.autoOpen) openPanel();
+
+/* ===================================================================== 事件绑定 */
+
+$("nwFab").addEventListener("click", togglePanel);
+$("nwClose").addEventListener("click", closePanel);
+$("nwCfgBtn").addEventListener("click", () => {
+  const c = $("loginCard");
+  c.hidden = !c.hidden;
+  if (!c.hidden) $("nwBody").scrollTop = 0;
+});
+document.addEventListener("keydown", ev => {
+  if (ev.key === "Escape" && $("nwPanel").classList.contains("is-open")) closePanel();
+});
+$("btnLogin").addEventListener("click", connect);
+$("btnAsk").addEventListener("click", ask);
+$("btnStop").addEventListener("click", stop);
+$("question").addEventListener("keydown", ev => {
+  if ((ev.metaKey || ev.ctrlKey) && ev.key === "Enter") ask();
+});
+$("chips").addEventListener("click", ev => {
+  const c = ev.target.closest(".nw-chip");
+  if (c) { $("question").value = c.dataset.q; $("question").focus(); }
+});
+$("fbRow").addEventListener("click", ev => {
+  const b = ev.target.closest("button[data-verdict]");
+  if (b) sendFeedback(b.dataset.verdict);
+});
+</script>
+</body>
+</html>

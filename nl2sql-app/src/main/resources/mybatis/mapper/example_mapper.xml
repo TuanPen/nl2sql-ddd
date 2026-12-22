@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="vip.changpeng.nl2sql.infrastructure.dao.IExampleDao">
+
+    <!-- ★ 显式 resultMap：全局没开驼峰映射，漏了 sql_text / source_log_id 会安静变成 null —— 现象是"示例的 SQL 显示不出来"，而库里明明有。 -->
+    <resultMap id="ExampleMap" type="vip.changpeng.nl2sql.infrastructure.dao.po.ExamplePO">
+        <id column="id" property="id"/>
+        <result column="dataset_id" property="datasetId"/>
+        <result column="kind" property="kind"/>
+        <result column="question" property="question"/>
+        <result column="metric" property="metric"/>
+        <result column="tags" property="tags"/>
+        <result column="ir" property="ir"/>
+        <result column="sql_text" property="sqlText"/>
+        <result column="source" property="source"/>
+        <result column="source_log_id" property="sourceLogId"/>
+        <result column="enabled" property="enabled"/>
+        <result column="ord" property="ord"/>
+        <result column="revision" property="revision"/>
+        <result column="tenant_id" property="tenantId"/>
+    </resultMap>
+
+    <select id="selectByDataset" resultMap="ExampleMap">
+        SELECT id, dataset_id, kind, question, metric,
+               array_to_string(tags, '|') AS tags,
+               ir::text AS ir,
+               sql_text, source, source_log_id, enabled, ord, revision, tenant_id
+        FROM example
+        WHERE dataset_id = #{datasetCode} AND tenant_id = #{tenantId}
+        <if test="kind != null and kind != ''">AND kind = #{kind}</if>
+        ORDER BY ord, id
+    </select>
+
+    <!-- tags 用 string_to_array 转回 text[]；ir 要显式 ::jsonb （JDBC 把 String 当 varchar。 -->
+    <insert id="insert" parameterType="vip.changpeng.nl2sql.infrastructure.dao.po.ExamplePO"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO example (dataset_id, tenant_id, kind, question, metric, tags, ir, sql_text,
+                             source, source_log_id, enabled, ord, revision)
+        VALUES (#{datasetId}, #{tenantId}, #{kind}, #{question}, #{metric,jdbcType=VARCHAR},
+                COALESCE(string_to_array(NULLIF(#{tags,jdbcType=VARCHAR}, ''), '|'), '{}'::text[]),
+                #{ir,jdbcType=VARCHAR}::jsonb,
+                #{sqlText,jdbcType=VARCHAR}, #{source,jdbcType=VARCHAR},
+                #{sourceLogId,jdbcType=BIGINT}, #{enabled}, #{ord}, 1)
+    </insert>
+
+    <delete id="deleteById">
+        DELETE FROM example
+        WHERE id = #{id} AND dataset_id = #{datasetCode} AND tenant_id = #{tenantId}
+    </delete>
+
+</mapper>

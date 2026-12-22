@@ -1,0 +1,188 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="vip.changpeng.nl2sql.infrastructure.dao.IOpenAppDao">
+
+    <!-- 全列映射：鉴权需要 secret_hash 做比对、需要 qps/ttl/scopes 做运行时判定， 少读一列的表现不是报错，而是"某个应用永远用默认值"。 -->
+    <resultMap id="OpenAppMap" type="vip.changpeng.nl2sql.infrastructure.dao.po.OpenAppPO">
+        <id column="id" property="id"/>
+        <result column="tenant_id" property="tenantId"/>
+        <result column="name" property="name"/>
+        <result column="client_id" property="clientId"/>
+        <result column="secret_hash" property="secretHash"/>
+        <result column="secret_prefix" property="secretPrefix"/>
+        <result column="dataset_code" property="datasetCode"/>
+        <result column="scopes" property="scopes"/>
+        <result column="qps" property="qps"/>
+        <result column="renew_mode" property="renewMode"/>
+        <result column="idle_ttl" property="idleTtl"/>
+        <result column="absolute_ttl" property="absoluteTtl"/>
+        <result column="ui_title" property="uiTitle"/>
+        <result column="ui_welcome" property="uiWelcome"/>
+        <result column="ui_placeholder" property="uiPlaceholder"/>
+        <result column="status" property="status"/>
+        <result column="del_flag" property="delFlag"/>
+        <result column="last_used_at" property="lastUsedAt"/>
+        <result column="remark" property="remark"/>
+        <result column="visible_columns" property="visibleColumns"/>
+    </resultMap>
+
+    <!-- visible_columns 是 text[]，直接 SELECT 出来是 java.sql.Array， 映射到 String 会抛类型转换错。 -->
+    <sql id="Column_List">
+        id, tenant_id, name, client_id, secret_hash, secret_prefix, dataset_code, scopes,
+        qps, renew_mode, idle_ttl, absolute_ttl, ui_title, ui_welcome, ui_placeholder,
+        status, del_flag, last_used_at, remark,
+        array_to_string(visible_columns, '|') AS visible_columns
+    </sql>
+
+    <!-- 不过滤 del_flag：见 DAO 接口注释 -->
+    <select id="selectById" resultMap="OpenAppMap">
+        SELECT
+        <include refid="Column_List"/>
+        FROM open_app
+        WHERE id = #{id}
+    </select>
+
+    <!-- client_id 全局唯一（ux_open_app_client_id），但不过滤 del_flag： 已删应用的 client_id 仍占用唯一索引。 -->
+    <select id="selectByClientId" resultMap="OpenAppMap">
+        SELECT
+        <include refid="Column_List"/>
+        FROM open_app
+        WHERE client_id = #{clientId}
+    </select>
+
+    <update id="touchLastUsed">
+        UPDATE open_app SET last_used_at = now() WHERE id = #{id}
+    </update>
+
+    <!-- 配额计数口径：停用的也计数（del_flag = '0' 就够）。 -->
+    <select id="countByTenant" resultType="int">
+        SELECT count(*) FROM open_app WHERE tenant_id = #{tenantId} AND del_flag = '0'
+    </select>
+
+    <!-- 写（开放平台应用管理） -->
+
+    <!-- 新建。 -->
+    <insert id="insert" parameterType="vip.changpeng.nl2sql.infrastructure.dao.po.OpenAppPO"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO open_app (tenant_id, name, client_id, secret_hash, secret_prefix,
+                              dataset_code, scopes, qps, renew_mode, idle_ttl, absolute_ttl,
+                              ui_title, ui_welcome, ui_placeholder, remark, status, del_flag,
+                              visible_columns)
+        VALUES (#{tenantId}, #{name}, #{clientId}, #{secretHash}, #{secretPrefix},
+                #{datasetCode}, #{scopes}, #{qps}, #{renewMode}, #{idleTtl}, #{absoluteTtl},
+                #{uiTitle,jdbcType=VARCHAR}, #{uiWelcome,jdbcType=VARCHAR},
+                #{uiPlaceholder,jdbcType=VARCHAR}, #{remark,jdbcType=VARCHAR}, '0', '0',
+                <!-- 空串要转成空数组而不是 ['']：后者会让"不限制"变成"只给一个空名字的列" -->
+                <choose>
+                    <when test="visibleColumns != null and visibleColumns != ''">
+                        string_to_array(#{visibleColumns}, '|')
+                    </when>
+                    <otherwise>'{}'::text[]</otherwise>
+                </choose>)
+    </insert>
+
+    <!-- 改配置。 -->
+    <update id="update" parameterType="vip.changpeng.nl2sql.infrastructure.dao.po.OpenAppPO">
+        UPDATE open_app
+        SET name           = #{name},
+            dataset_code   = #{datasetCode},
+            scopes         = #{scopes},
+            qps            = #{qps},
+            renew_mode     = #{renewMode},
+            idle_ttl       = #{idleTtl},
+            absolute_ttl   = #{absoluteTtl},
+            ui_title       = #{uiTitle,jdbcType=VARCHAR},
+            ui_welcome     = #{uiWelcome,jdbcType=VARCHAR},
+            ui_placeholder = #{uiPlaceholder,jdbcType=VARCHAR},
+            remark         = #{remark,jdbcType=VARCHAR},
+            visible_columns =
+                <choose>
+                    <when test="visibleColumns != null and visibleColumns != ''">
+                        string_to_array(#{visibleColumns}, '|'),
+                    </when>
+                    <otherwise>'{}'::text[],</otherwise>
+                </choose>
+            update_time    = now()
+        WHERE id = #{id} AND del_flag = '0'
+    </update>
+
+    <update id="updateSecret">
+        UPDATE open_app
+        SET secret_hash = #{secretHash}, secret_prefix = #{secretPrefix}, update_time = now()
+        WHERE id = #{id} AND del_flag = '0'
+    </update>
+
+    <update id="updateStatus">
+        UPDATE open_app
+        SET status = #{status}, update_time = now()
+        WHERE id = #{id} AND del_flag = '0'
+    </update>
+
+    <!-- 软删。 -->
+    <update id="softDelete">
+        UPDATE open_app
+        SET del_flag = '1', update_time = now()
+        WHERE id = #{id}
+          AND del_flag = '0'
+          AND status = '1'
+          AND update_time IS NOT NULL
+          AND update_time &lt; now() - interval '7 days'
+    </update>
+
+    <!-- 管理台清单。 -->
+    <select id="selectList" resultMap="OpenAppMap">
+        SELECT
+        <include refid="Column_List"/>
+        FROM open_app
+        <where>
+            del_flag = '0'
+            <if test="tenantId != null">AND tenant_id = #{tenantId}</if>
+        </where>
+        ORDER BY last_used_at DESC NULLS LAST, id DESC
+    </select>
+
+    <select id="countByName" resultType="int">
+        SELECT count(*) FROM open_app
+        WHERE tenant_id = #{tenantId} AND name = #{name} AND del_flag = '0'
+        <if test="excludeId > 0">AND id &lt;&gt; #{excludeId}</if>
+    </select>
+
+    <!-- 变更审计 -->
+
+    <!-- before_json / after_json 是 JSONB。 -->
+    <insert id="insertLog" parameterType="vip.changpeng.nl2sql.infrastructure.dao.po.OpenAppLogPO"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO open_app_log (app_id, action, before_json, after_json,
+                                  operator, operator_tenant_id, tenant_id)
+        VALUES (#{appId}, #{action},
+                #{beforeJson,jdbcType=VARCHAR}::jsonb,
+                #{afterJson,jdbcType=VARCHAR}::jsonb,
+                #{operator,jdbcType=VARCHAR},
+                #{operatorTenantId,jdbcType=BIGINT}, #{tenantId,jdbcType=BIGINT})
+    </insert>
+
+    <resultMap id="LogMap" type="vip.changpeng.nl2sql.infrastructure.dao.po.OpenAppLogPO">
+        <id column="id" property="id"/>
+        <result column="app_id" property="appId"/>
+        <result column="action" property="action"/>
+        <result column="before_json" property="beforeJson"/>
+        <result column="after_json" property="afterJson"/>
+        <result column="operator" property="operator"/>
+        <result column="operator_tenant_id" property="operatorTenantId"/>
+        <result column="tenant_id" property="tenantId"/>
+        <result column="created_at" property="createdAt"/>
+    </resultMap>
+
+    <!-- before_json / after_json 是 JSONB，直接取会被驱动当成二进制；::text 转成字符串 -->
+    <select id="selectLogs" resultMap="LogMap">
+        SELECT id, app_id, action,
+               before_json::text AS before_json,
+               after_json::text  AS after_json,
+               operator, operator_tenant_id, tenant_id, created_at
+        FROM open_app_log
+        WHERE app_id = #{appId}
+        ORDER BY created_at DESC, id DESC
+        LIMIT #{limit}
+    </select>
+
+</mapper>

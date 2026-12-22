@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="vip.changpeng.nl2sql.infrastructure.dao.IFeedbackDao">
+
+    <resultMap id="FeedbackMap" type="vip.changpeng.nl2sql.infrastructure.dao.po.FeedbackPO">
+        <id column="id" property="id"/>
+        <result column="query_log_id" property="queryLogId"/>
+        <result column="verdict" property="verdict"/>
+        <result column="comment" property="comment"/>
+        <result column="created_at" property="createdAt"/>
+    </resultMap>
+
+    <select id="selectByQueryLogId" resultMap="FeedbackMap">
+        SELECT id, query_log_id, verdict, comment, created_at
+        FROM query_feedback
+        WHERE query_log_id = #{queryLogId}
+        ORDER BY verdict
+    </select>
+
+    <!-- 幂等写入：唯一索引是 (query_log_id, verdict)，所以「再点一次同一个按钮」是同一个事实， ON CONFLICT 原地更新而不是新增一行。 -->
+    <!-- tenant_id 必须显式写：它由 03_tenant_columns.sql 补出来（01 建表时没有这一列）， NOT NULL 且无默认值。 -->
+    <insert id="upsert">
+        INSERT INTO query_feedback (query_log_id, tenant_id, verdict, comment)
+        VALUES (#{queryLogId}, #{tenantId}, #{verdict}, #{comment,jdbcType=VARCHAR})
+        ON CONFLICT (query_log_id, verdict) DO UPDATE
+        SET comment = COALESCE(EXCLUDED.comment, query_feedback.comment)
+    </insert>
+
+</mapper>

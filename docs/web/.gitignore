@@ -1,0 +1,13 @@
+# 依赖与构建产物：体积大、可重现，一律不入库
+node_modules/
+dist/
+dist-ssr/
+
+# vite / 编辑器缓存
+.vite/
+*.local
+.DS_Store
+.idea/
+.vscode/
+
+# 依赖锁文件**保留**（package-lock.json），它是"同一份依赖树"的证据

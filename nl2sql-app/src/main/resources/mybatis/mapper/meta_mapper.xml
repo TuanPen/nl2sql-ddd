@@ -1,0 +1,360 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="vip.changpeng.nl2sql.infrastructure.dao.IMetaDao">
+
+    <resultMap id="TableMap" type="vip.changpeng.nl2sql.infrastructure.dao.po.MetaTablePO">
+        <id column="id" property="id"/>
+        <result column="dataset_id" property="datasetId"/>
+        <result column="name" property="name"/>
+        <result column="biz_name" property="bizName"/>
+        <result column="description" property="description"/>
+        <result column="aliases" property="aliases"/>
+        <result column="ord" property="ord"/>
+        <result column="grain" property="grain"/>
+        <result column="is_queryable" property="queryable"/>
+        <result column="is_sensitive" property="sensitive"/>
+        <result column="reviewed" property="reviewed"/>
+        <result column="tenant_id" property="tenantId"/>
+    </resultMap>
+
+    <resultMap id="ColumnMap" type="vip.changpeng.nl2sql.infrastructure.dao.po.MetaColumnPO">
+        <id column="id" property="id"/>
+        <result column="dataset_id" property="datasetId"/>
+        <result column="table_name" property="tableName"/>
+        <result column="name" property="name"/>
+        <result column="biz_name" property="bizName"/>
+        <result column="data_type" property="dataType"/>
+        <result column="role" property="role"/>
+        <result column="description" property="description"/>
+        <result column="aliases" property="aliases"/>
+        <result column="options" property="options"/>
+        <result column="ord" property="ord"/>
+        <result column="queryable" property="queryable"/>
+        <result column="unit" property="unit"/>
+        <result column="is_nullable" property="nullable"/>
+        <result column="sample_values" property="sampleValues"/>
+        <result column="reviewed" property="reviewed"/>
+        <result column="sensitive" property="sensitive"/>
+        <result column="tenant_id" property="tenantId"/>
+    </resultMap>
+
+    <resultMap id="MetricMap" type="vip.changpeng.nl2sql.infrastructure.dao.po.MetaMetricPO">
+        <id column="id" property="id"/>
+        <result column="dataset_id" property="datasetId"/>
+        <result column="code" property="code"/>
+        <result column="biz_name" property="bizName"/>
+        <result column="expr" property="expr"/>
+        <result column="requires" property="requires"/>
+        <result column="base_filter" property="baseFilter"/>
+        <result column="unit" property="unit"/>
+        <result column="description" property="description"/>
+        <result column="aliases" property="aliases"/>
+        <result column="default_time_col" property="defaultTimeCol"/>
+        <result column="caliber_desc" property="caliberDesc"/>
+        <result column="priority" property="priority"/>
+        <result column="reviewed" property="reviewed"/>
+        <result column="tenant_id" property="tenantId"/>
+    </resultMap>
+
+    <resultMap id="RelationMap" type="vip.changpeng.nl2sql.infrastructure.dao.po.MetaRelationPO">
+        <id column="id" property="id"/>
+        <result column="dataset_id" property="datasetId"/>
+        <result column="left_table" property="leftTable"/>
+        <result column="left_column" property="leftColumn"/>
+        <result column="right_table" property="rightTable"/>
+        <result column="right_column" property="rightColumn"/>
+        <result column="rel_type" property="relType"/>
+        <result column="description" property="description"/>
+        <result column="reviewed" property="reviewed"/>
+        <result column="tenant_id" property="tenantId"/>
+    </resultMap>
+
+    <!-- text[] 用 '|' 拼接，jsonb 取原始文本，均由仓储层还原 -->
+    <select id="selectTables" resultMap="TableMap">
+        SELECT id, dataset_id, name, biz_name, description,
+        array_to_string(aliases, '|') AS aliases,
+        ord, grain, is_queryable, is_sensitive, reviewed, tenant_id
+        FROM meta_table
+        WHERE dataset_id = #{datasetCode}
+        AND tenant_id = #{tenantId}
+        ORDER BY ord, name
+    </select>
+
+    <select id="selectColumns" resultMap="ColumnMap">
+        SELECT id, dataset_id, table_name, name, biz_name, data_type, role, description,
+        array_to_string(aliases, '|') AS aliases,
+        options::text AS options,
+        ord, queryable, unit, is_nullable,
+        sample_values::text AS sample_values,
+        reviewed, sensitive, tenant_id
+        FROM meta_column
+        WHERE dataset_id = #{datasetCode}
+        AND tenant_id = #{tenantId}
+        AND NOT archived
+        ORDER BY table_name, ord, name
+    </select>
+
+    <select id="selectMetrics" resultMap="MetricMap">
+        SELECT id, dataset_id, code, biz_name, expr,
+        array_to_string(requires, '|') AS requires,
+        base_filter, unit, description,
+        array_to_string(aliases, '|') AS aliases,
+        default_time_col, caliber_desc, priority, reviewed, tenant_id
+        FROM meta_metric
+        WHERE dataset_id = #{datasetCode}
+        AND tenant_id = #{tenantId}
+        AND NOT archived
+        ORDER BY priority DESC, code
+    </select>
+
+    <select id="selectRelations" resultMap="RelationMap">
+        SELECT id, dataset_id, left_table, left_column, right_table, right_column,
+        rel_type, description, reviewed, tenant_id
+        FROM meta_relation
+        WHERE dataset_id = #{datasetCode}
+        AND tenant_id = #{tenantId}
+        ORDER BY left_table, right_table, left_column
+    </select>
+
+    <!-- 以下三条是写侧语句（语义层写路径）。 -->
+    <insert id="insertMetric">
+        INSERT INTO meta_metric
+        (dataset_id, code, biz_name, expr, requires, aliases,
+        base_filter, unit, description, default_time_col, caliber_desc,
+        priority, reviewed, tenant_id, updated_at)
+        VALUES
+        (#{metric.datasetId}, #{metric.code}, #{metric.bizName}, #{metric.expr},
+        COALESCE(string_to_array(NULLIF(#{metric.requires,jdbcType=VARCHAR}, ''), '|'), '{}'::text[]),
+        COALESCE(string_to_array(NULLIF(#{metric.aliases,jdbcType=VARCHAR}, ''), '|'), '{}'::text[]),
+        #{metric.baseFilter,jdbcType=VARCHAR}, #{metric.unit,jdbcType=VARCHAR},
+        #{metric.description,jdbcType=VARCHAR}, #{metric.defaultTimeCol,jdbcType=VARCHAR},
+        #{metric.caliberDesc,jdbcType=VARCHAR},
+        #{metric.priority}, #{metric.reviewed}, #{metric.tenantId}, now())
+    </insert>
+
+    <!-- 指标编码不可改：它是 IR 与缓存计划里引用的身份，改编码等于换了一个指标。 -->
+    <update id="updateMetric">
+        UPDATE meta_metric SET
+        biz_name = #{metric.bizName},
+        expr = #{metric.expr},
+        requires = COALESCE(string_to_array(NULLIF(#{metric.requires,jdbcType=VARCHAR}, ''), '|'), '{}'::text[]),
+        aliases = COALESCE(string_to_array(NULLIF(#{metric.aliases,jdbcType=VARCHAR}, ''), '|'), '{}'::text[]),
+        base_filter = #{metric.baseFilter,jdbcType=VARCHAR},
+        unit = #{metric.unit,jdbcType=VARCHAR},
+        description = #{metric.description,jdbcType=VARCHAR},
+        default_time_col = #{metric.defaultTimeCol,jdbcType=VARCHAR},
+        caliber_desc = #{metric.caliberDesc,jdbcType=VARCHAR},
+        priority = #{metric.priority},
+        reviewed = #{metric.reviewed},
+        updated_at = now()
+        WHERE dataset_id = #{metric.datasetId}
+        AND code = #{metric.code}
+        AND tenant_id = #{metric.tenantId}
+        AND NOT archived
+    </update>
+
+    <!-- 软删。 -->
+    <update id="archiveMetric">
+        UPDATE meta_metric SET archived = TRUE, updated_at = now()
+        WHERE dataset_id = #{datasetCode}
+        AND code = #{code}
+        AND tenant_id = #{tenantId}
+        AND NOT archived
+    </update>
+
+    <!-- 语义层指纹：四个元数据表的完整内容折成一个 md5。 -->
+    <select id="selectSemanticDigest" resultType="java.lang.String">
+        SELECT md5(concat_ws('|',
+        (SELECT coalesce(string_agg(t::text, '|' ORDER BY t.id), '')
+        FROM meta_table t WHERE t.dataset_id = #{datasetCode} AND t.tenant_id = #{tenantId}),
+        (SELECT coalesce(string_agg(c::text, '|' ORDER BY c.id), '')
+        FROM meta_column c WHERE c.dataset_id = #{datasetCode} AND c.tenant_id = #{tenantId}),
+        (SELECT coalesce(string_agg(m::text, '|' ORDER BY m.id), '')
+        FROM meta_metric m WHERE m.dataset_id = #{datasetCode} AND m.tenant_id = #{tenantId}),
+        (SELECT coalesce(string_agg(r::text, '|' ORDER BY r.id), '')
+        FROM meta_relation r WHERE r.dataset_id = #{datasetCode} AND r.tenant_id = #{tenantId})
+        ))
+    </select>
+
+    <!-- 整快照写入（管理台补齐） -->
+
+    <!-- 表 upsert。 -->
+    <insert id="upsertTable">
+        INSERT INTO meta_table (dataset_id, name, biz_name, description, aliases, ord,
+                                grain, is_queryable, is_sensitive, reviewed, tenant_id, updated_at)
+        VALUES (#{table.datasetId}, #{table.name}, #{table.bizName},
+                #{table.description,jdbcType=VARCHAR},
+                COALESCE(string_to_array(NULLIF(#{table.aliases,jdbcType=VARCHAR}, ''), '|'), '{}'::text[]),
+                #{table.ord}, #{table.grain,jdbcType=VARCHAR},
+                #{table.queryable}, #{table.sensitive}, #{table.reviewed},
+                #{table.tenantId}, now())
+        ON CONFLICT (dataset_id, name) DO UPDATE SET
+            biz_name = EXCLUDED.biz_name,
+            description = EXCLUDED.description,
+            aliases = EXCLUDED.aliases,
+            ord = EXCLUDED.ord,
+            grain = EXCLUDED.grain,
+            is_queryable = EXCLUDED.is_queryable,
+            is_sensitive = EXCLUDED.is_sensitive,
+            updated_at = now()
+    </insert>
+
+    <!-- 列 upsert。 -->
+    <insert id="upsertColumn">
+        INSERT INTO meta_column (dataset_id, table_name, name, biz_name, data_type, role,
+                                 description, aliases, options, ord, queryable, unit,
+                                 is_nullable, sample_values, reviewed, tenant_id, sensitive, archived)
+        VALUES (#{column.datasetId}, #{column.tableName}, #{column.name}, #{column.bizName},
+                #{column.dataType,jdbcType=VARCHAR}, #{column.role,jdbcType=VARCHAR},
+                #{column.description,jdbcType=VARCHAR},
+                COALESCE(string_to_array(NULLIF(#{column.aliases,jdbcType=VARCHAR}, ''), '|'), '{}'::text[]),
+                #{column.options,jdbcType=VARCHAR}::jsonb,
+                #{column.ord}, #{column.queryable}, #{column.unit,jdbcType=VARCHAR},
+                #{column.nullable}, #{column.sampleValues,jdbcType=VARCHAR}::jsonb,
+                #{column.reviewed}, #{column.tenantId}, #{column.sensitive}, false)
+        ON CONFLICT (dataset_id, table_name, name) DO UPDATE SET
+            biz_name = EXCLUDED.biz_name,
+            data_type = EXCLUDED.data_type,
+            role = EXCLUDED.role,
+            description = EXCLUDED.description,
+            aliases = EXCLUDED.aliases,
+            options = EXCLUDED.options,
+            ord = EXCLUDED.ord,
+            queryable = EXCLUDED.queryable,
+            unit = EXCLUDED.unit,
+            is_nullable = EXCLUDED.is_nullable,
+            sensitive = EXCLUDED.sensitive,
+            archived = false,
+            updated_at = now()
+    </insert>
+
+    <!-- 指标 upsert。 -->
+    <insert id="upsertMetric">
+        INSERT INTO meta_metric (dataset_id, code, biz_name, expr, requires, base_filter, unit,
+                                 description, aliases, default_time_col, caliber_desc, priority,
+                                 reviewed, tenant_id, archived)
+        VALUES (#{metric.datasetId}, #{metric.code}, #{metric.bizName}, #{metric.expr},
+                COALESCE(string_to_array(NULLIF(#{metric.requires,jdbcType=VARCHAR}, ''), '|'), '{}'::text[]),
+                #{metric.baseFilter,jdbcType=VARCHAR}, #{metric.unit,jdbcType=VARCHAR},
+                #{metric.description,jdbcType=VARCHAR},
+                COALESCE(string_to_array(NULLIF(#{metric.aliases,jdbcType=VARCHAR}, ''), '|'), '{}'::text[]),
+                #{metric.defaultTimeCol,jdbcType=VARCHAR}, #{metric.caliberDesc,jdbcType=VARCHAR},
+                #{metric.priority}, #{metric.reviewed}, #{metric.tenantId}, false)
+        ON CONFLICT (dataset_id, code) DO UPDATE SET
+            biz_name = EXCLUDED.biz_name,
+            expr = EXCLUDED.expr,
+            requires = EXCLUDED.requires,
+            base_filter = EXCLUDED.base_filter,
+            unit = EXCLUDED.unit,
+            description = EXCLUDED.description,
+            aliases = EXCLUDED.aliases,
+            default_time_col = EXCLUDED.default_time_col,
+            caliber_desc = EXCLUDED.caliber_desc,
+            priority = EXCLUDED.priority,
+            archived = false,
+            updated_at = now()
+    </insert>
+
+    <!-- 关系 upsert。 -->
+    <insert id="upsertRelation">
+        INSERT INTO meta_relation (dataset_id, left_table, left_column, right_table, right_column,
+                                   rel_type, description, reviewed, tenant_id)
+        VALUES (#{relation.datasetId}, #{relation.leftTable}, #{relation.leftColumn},
+                #{relation.rightTable}, #{relation.rightColumn}, #{relation.relType,jdbcType=VARCHAR},
+                #{relation.description,jdbcType=VARCHAR}, #{relation.reviewed}, #{relation.tenantId})
+        ON CONFLICT (dataset_id, left_table, left_column, right_table, right_column) DO UPDATE SET
+            rel_type = EXCLUDED.rel_type,
+            description = EXCLUDED.description
+    </insert>
+
+    <!-- 删掉快照里没有的表。 -->
+    <delete id="deleteTablesNotIn">
+        DELETE FROM meta_column
+        WHERE dataset_id = #{datasetCode} AND tenant_id = #{tenantId}
+          AND table_name NOT IN
+          <foreach collection="names" item="n" open="(" separator="," close=")">#{n}</foreach>;
+        DELETE FROM meta_table
+        WHERE dataset_id = #{datasetCode} AND tenant_id = #{tenantId}
+          AND name NOT IN
+          <foreach collection="names" item="n" open="(" separator="," close=")">#{n}</foreach>
+    </delete>
+
+    <delete id="deleteAllTables">
+        DELETE FROM meta_column WHERE dataset_id = #{datasetCode} AND tenant_id = #{tenantId};
+        DELETE FROM meta_table WHERE dataset_id = #{datasetCode} AND tenant_id = #{tenantId}
+    </delete>
+
+    <delete id="deleteColumnsNotIn">
+        DELETE FROM meta_column
+        WHERE dataset_id = #{datasetCode} AND tenant_id = #{tenantId} AND table_name = #{tableName}
+          AND name NOT IN
+          <foreach collection="names" item="n" open="(" separator="," close=")">#{n}</foreach>
+    </delete>
+
+    <delete id="deleteAllColumnsOfTable">
+        DELETE FROM meta_column
+        WHERE dataset_id = #{datasetCode} AND tenant_id = #{tenantId} AND table_name = #{tableName}
+    </delete>
+
+    <delete id="deleteMetricsNotIn">
+        DELETE FROM meta_metric
+        WHERE dataset_id = #{datasetCode} AND tenant_id = #{tenantId}
+          AND code NOT IN
+          <foreach collection="codes" item="c" open="(" separator="," close=")">#{c}</foreach>
+    </delete>
+
+    <delete id="deleteAllMetrics">
+        DELETE FROM meta_metric WHERE dataset_id = #{datasetCode} AND tenant_id = #{tenantId}
+    </delete>
+
+    <!-- 关系没有单列主键，用四列拼出的字符串键做 NOT IN。 -->
+    <delete id="deleteRelationsNotIn">
+        DELETE FROM meta_relation
+        WHERE dataset_id = #{datasetCode} AND tenant_id = #{tenantId}
+          AND (left_table || '|' || left_column || '|' || right_table || '|' || right_column) NOT IN
+          <foreach collection="keys" item="k" open="(" separator="," close=")">#{k}</foreach>
+    </delete>
+
+    <delete id="deleteAllRelations">
+        DELETE FROM meta_relation WHERE dataset_id = #{datasetCode} AND tenant_id = #{tenantId}
+    </delete>
+
+    <!-- 确认：只改 reviewed，不碰任何内容字段 -->
+    <update id="confirmColumns">
+        UPDATE meta_column SET reviewed = true, updated_at = now()
+        WHERE dataset_id = #{datasetCode} AND tenant_id = #{tenantId}
+        <if test="tableName != null">AND table_name = #{tableName}</if>
+    </update>
+
+    <update id="confirmMetrics">
+        UPDATE meta_metric SET reviewed = true, updated_at = now()
+        WHERE dataset_id = #{datasetCode} AND tenant_id = #{tenantId} AND archived = false
+    </update>
+
+    <update id="confirmRelations">
+        UPDATE meta_relation SET reviewed = true
+        WHERE dataset_id = #{datasetCode} AND tenant_id = #{tenantId}
+    </update>
+
+
+    <!-- 索引是否落后于元数据：比较两边最晚时间。 -->
+    <select id="selectIndexStale" resultType="java.lang.Boolean">
+        SELECT COALESCE((
+                   SELECT max(updated_at) FROM schema_chunk
+                   WHERE dataset_id = #{datasetCode} AND tenant_id = #{tenantId}
+               ), 'epoch'::timestamptz)
+               &lt; COALESCE((
+                   SELECT max(t) FROM (
+                       SELECT max(updated_at) AS t FROM meta_table
+                       WHERE dataset_id = #{datasetCode} AND tenant_id = #{tenantId}
+                       UNION ALL
+                       SELECT max(updated_at) FROM meta_column
+                       WHERE dataset_id = #{datasetCode} AND tenant_id = #{tenantId}
+                       UNION ALL
+                       SELECT max(updated_at) FROM meta_metric
+                       WHERE dataset_id = #{datasetCode} AND tenant_id = #{tenantId}
+                   ) s
+               ), 'epoch'::timestamptz)
+    </select>
+
+</mapper>

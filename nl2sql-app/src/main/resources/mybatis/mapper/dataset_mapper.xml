@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="vip.changpeng.nl2sql.infrastructure.dao.IDatasetDao">
+
+    <resultMap id="DatasetMap" type="vip.changpeng.nl2sql.infrastructure.dao.po.DatasetPO">
+        <id column="code" property="code"/>
+        <result column="name" property="name"/>
+        <result column="datasource_id" property="datasourceId"/>
+        <result column="dialect" property="dialect"/>
+        <result column="seed_package" property="seedPackage"/>
+        <result column="status" property="status"/>
+        <result column="revision" property="revision"/>
+        <result column="tenant_id" property="tenantId"/>
+        <result column="created_at" property="createdAt"/>
+        <result column="updated_at" property="updatedAt"/>
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        code, name, datasource_id, dialect, seed_package, status, revision, tenant_id,
+        created_at, updated_at
+    </sql>
+
+    <!-- 不带 status 条件：停用的数据集也要取得到，否则上层只能说"不存在" -->
+    <select id="selectByCode" resultMap="DatasetMap">
+        SELECT
+        <include refid="Base_Column_List"/>
+        FROM dataset
+        WHERE code = #{code}
+    </select>
+
+    <select id="selectAll" resultMap="DatasetMap">
+        SELECT
+        <include refid="Base_Column_List"/>
+        FROM dataset
+        <where>
+            <if test="tenantId != null">
+                tenant_id = #{tenantId}
+            </if>
+        </where>
+        ORDER BY code
+    </select>
+
+    <!-- dialect 与 seed_package 不写：前者是"继承数据源"的覆盖列、当前无读者， 后者是迁移期遗留。 -->
+    <insert id="insert" parameterType="vip.changpeng.nl2sql.infrastructure.dao.po.DatasetPO">
+        INSERT INTO dataset
+        (code, name, datasource_id, status, tenant_id)
+        VALUES
+        (#{code}, #{name}, #{datasourceId}, #{status}, #{tenantId})
+    </insert>
+
+    <!-- 编码是主键，也是 meta_* / schema_chunk / 计划缓存的命名空间，更新一律不改它 -->
+    <update id="update" parameterType="vip.changpeng.nl2sql.infrastructure.dao.po.DatasetPO">
+        UPDATE dataset SET
+        name = #{name},
+        datasource_id = #{datasourceId},
+        status = #{status},
+        revision = revision + 1,
+        updated_at = now()
+        WHERE code = #{code}
+        AND tenant_id = #{tenantId}
+    </update>
+
+    <update id="updateStatus">
+        UPDATE dataset SET
+        status = #{status},
+        revision = revision + 1,
+        updated_at = now()
+        WHERE code = #{code}
+        AND tenant_id = #{tenantId}
+    </update>
+
+    <select id="countActiveByDatasource" resultType="int">
+        SELECT count(*) FROM dataset
+        WHERE datasource_id = #{datasourceId}
+        AND status = 'active'
+    </select>
+    <!-- 配额计数：停用的也计数，理由见 datasource_mapper 的同名查询。 -->
+    <select id="countByTenant" resultType="int">
+        SELECT count(*) FROM dataset WHERE tenant_id = #{tenantId}
+    </select>
+
+</mapper>

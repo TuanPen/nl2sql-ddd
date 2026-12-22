@@ -1,0 +1,36 @@
+# 构建产物
+target/
+build/
+dist/
+dist_stale_*/
+dist_prev_*/
+
+# 前端依赖与构建缓存（docs/web 是前端工程，依赖用 npm ci 重建，不入库）
+node_modules/
+.vite/
+dist-ssr/
+
+# 日志与运行时数据
+*.log
+/logs/
+/data/
+
+# IDE / 系统
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.DS_Store
+
+# 本地临时脚本（仅仓库根目录）
+/_*
+
+# 本地私密配置（密钥、个人环境差异），由 application.yml 的 spring.config.import 可选导入
+application-local.yml
+application-local.yaml
+*-local.yml
+
+# 备份
+*.versionsBackup
+

@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>形态 C · 独立整页问答（从你们系统的菜单点进来）</title>
+<!-- 「形态 C：整页问答」。 -->
+<style>
+  :root { --ink:#1f2328; --sub:#6b7280; --line:#e5e7eb; --brand:#0f8b70; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:#f2f5f4; color:var(--ink);
+         font-family:"Microsoft YaHei","PingFang SC",-apple-system,sans-serif; }
+  .top { height:52px; background:#fff; border-bottom:1px solid var(--line);
+         display:flex; align-items:center; gap:14px; padding:0 22px; }
+  .logo { width:26px; height:26px; border-radius:6px; background:var(--brand); color:#fff;
+          display:grid; place-items:center; font-weight:700; font-size:13px; }
+  .crumb { font-size:13px; color:var(--sub); }
+  .crumb b { color:var(--ink); font-weight:600; }
+  .top .right { margin-left:auto; font-size:12.5px; color:var(--sub); }
+  .main { max-width: 880px; margin: 0 auto; padding: 22px 20px 28px; }
+  .hd { display:flex; align-items:flex-end; gap:12px; margin-bottom:12px; }
+  .hd h1 { font-size:19px; margin:0; }
+  .hd p { margin:0 0 2px; font-size:12.5px; color:var(--sub); }
+  .foot { max-width:880px; margin:0 auto; padding:0 20px 30px; font-size:12px; color:var(--sub);
+          line-height:1.8; }
+  .foot code { background:#e9eeec; padding:1px 5px; border-radius:4px; }
+</style>
+</head>
+<body>
+
+<div class="top">
+  <div class="logo">Q</div>
+  <div class="crumb">数据中心 / <b>智能问答</b></div>
+  <div class="right">数据由「问一问」提供 · 口径以平台配置为准</div>
+</div>
+
+<div class="main">
+  <div class="hd">
+    <h1>智能问答</h1>
+    <p>直接问一句话，不用记报表在哪</p>
+  </div>
+  <!-- 整页形态只需要这一个容器 -->
+  <div id="askHost"></div>
+</div>
+
+<div class="foot">
+  接入代码：<code>Nl2SqlWidget.mountInline({ endpoint:'/api/nl2sql', container:'#askHost', mode:'full' })</code>
+  —— 与浮窗/内联是同一份渲染内核，七态、图表、澄清、反馈、时间范围都一致，
+  差别只有面板高度（<code>mode:'full'</code> 时撑高，答案区可滚动）。
+</div>
+
+<script src="/widget/nl2sql-widget.js"></script>
+<script>
+(function () {
+  var EP = new URLSearchParams(location.search).get('endpoint')
+        || 'http://localhost:3001/api/nl2sql';
+
+  var w = Nl2SqlWidget.mountInline({
+    endpoint: EP,
+    container: '#askHost',
+    mode: 'full',                       // 整页：面板撑高
+    theme: { primary: '#0f8b70' },
+    placeholder: '例如：2025年各门店的销售额、各支付方式占比',
+    submitOnEnter: true
+  });
+
+  // 支持 ?q=xxx 直接带问句进来（从看板/告警里跳转时很有用）
+  var preset = new URLSearchParams(location.search).get('q');
+  if (preset) {
+    w.on('ready', function () { w.ask(preset); });
+  }
+})();
+</script>
+</body>
+</html>

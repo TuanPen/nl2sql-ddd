@@ -1,0 +1,152 @@
+/*!
+ * Nl2SqlWidget · 可选外链样式
+ * 内容与 SDK 内置样式完全一致（由 nl2sql-widget.js 的 STYLE 常量生成）。
+ *
+ * 用法二选一：
+ *   A) 不引这个文件 —— SDK mount() 会自动注入 <style>，单文件即可跑（推荐）
+ *   B) 自己托管这个文件，并给 <link> 加上 data-nl2sql-widget-style 属性，
+ *      SDK 检测到就不再注入，方便你们改样式或走 CSP 白名单：
+ *      <link rel="stylesheet" href="/widget/nl2sql-widget.css" data-nl2sql-widget-style>
+ *
+ * 主题：覆盖 .nl2sql-w 上的 CSS 变量，或用实例的 setTheme({...})。
+ * 变量：--nl2sql-primary / surface / text / sub / line / soft / grid / radius / width / font / z
+ */
+.nl2sql-w {
+  --nl2sql-primary: #1f6feb; --nl2sql-surface: #fff; --nl2sql-text: #303133;
+  --nl2sql-sub: #909399; --nl2sql-line: #e4e7ed; --nl2sql-soft: #f7f9fc;
+  --nl2sql-grid: currentColor; --nl2sql-radius: 14px; --nl2sql-width: 400px;
+  --nl2sql-font: -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+  --nl2sql-z: 2147483000;
+  font: 13.5px/1.6 var(--nl2sql-font); color: var(--nl2sql-text);
+}
+.nl2sql-w * { box-sizing: border-box; }
+.nl2sql-w button { font: inherit; cursor: pointer; border-radius: 8px; padding: 7px 14px;
+  border: 1px solid var(--nl2sql-primary); background: var(--nl2sql-primary); color: #fff; }
+.nl2sql-w button:hover { filter: brightness(.94); }
+.nl2sql-w button:disabled { opacity: .55; cursor: not-allowed; }
+.nl2sql-w button.w-ghost { background: var(--nl2sql-surface); color: var(--nl2sql-primary); }
+.nl2sql-w button.w-ghost:hover { background: var(--nl2sql-soft); }
+.nl2sql-w textarea { font: inherit; color: var(--nl2sql-text); background: var(--nl2sql-surface);
+  width: 100%; border: 1px solid var(--nl2sql-line); border-radius: 8px; padding: 8px 10px; outline: none; }
+.nl2sql-w textarea:focus { border-color: var(--nl2sql-primary); }
+.nl2sql-w .w-sub { color: var(--nl2sql-sub); font-size: 12px; }
+
+.nl2sql-w .w-fab { position: fixed; right: 24px; bottom: 24px; z-index: var(--nl2sql-z);
+  width: 56px; height: 56px; padding: 0; border: 0; border-radius: 50%;
+  background: var(--nl2sql-primary); color: #fff;
+  box-shadow: 0 8px 24px rgba(31,111,235,.36);
+  display: flex; align-items: center; justify-content: center;
+  transition: transform .18s ease, box-shadow .18s ease; }
+.nl2sql-w .w-fab:hover { transform: translateY(-2px) scale(1.05); box-shadow: 0 12px 30px rgba(31,111,235,.45); }
+.nl2sql-w .w-fab svg { width: 25px; height: 25px; }
+.nl2sql-w .w-fab .w-ic-close { display: none; }
+.nl2sql-w .w-fab.is-open .w-ic-chat { display: none; }
+.nl2sql-w .w-fab.is-open .w-ic-close { display: block; }
+.nl2sql-w .w-fab .w-dot { position: absolute; right: 3px; top: 3px; width: 11px; height: 11px;
+  border-radius: 50%; background: #36c17a; border: 2px solid var(--nl2sql-surface); }
+.nl2sql-w .w-fab.is-open .w-dot { display: none; }
+.nl2sql-w .w-fab-label { position: fixed; right: 90px; bottom: 38px; z-index: var(--nl2sql-z);
+  background: var(--nl2sql-surface); color: var(--nl2sql-text); border: 1px solid var(--nl2sql-line);
+  border-radius: 8px; padding: 6px 12px; font-size: 12.5px;
+  box-shadow: 0 4px 14px rgba(0,0,0,.08); white-space: nowrap;
+  opacity: 0; transform: translateX(6px); pointer-events: none; transition: opacity .18s ease, transform .18s ease; }
+.nl2sql-w .w-fab:hover + .w-fab-label { opacity: 1; transform: translateX(0); }
+.nl2sql-w .w-fab.is-open + .w-fab-label { display: none; }
+.nl2sql-w.pos-left .w-fab { right: auto; left: 24px; }
+.nl2sql-w.pos-left .w-fab-label { right: auto; left: 90px; transform: translateX(-6px); }
+.nl2sql-w.pos-left .w-fab:hover + .w-fab-label { transform: translateX(0); }
+
+.nl2sql-w .w-panel { position: fixed; right: 24px; bottom: 92px; z-index: calc(var(--nl2sql-z) + 1);
+  width: var(--nl2sql-width); height: min(620px, calc(100vh - 130px));
+  background: var(--nl2sql-surface); border: 1px solid var(--nl2sql-line);
+  border-radius: var(--nl2sql-radius);
+  box-shadow: 0 16px 48px rgba(16,32,64,.20);
+  display: flex; flex-direction: column; overflow: hidden;
+  opacity: 0; visibility: hidden; transform: translateY(14px) scale(.97); transform-origin: bottom right;
+  transition: opacity .2s ease, transform .2s ease, visibility .2s; }
+.nl2sql-w .w-panel.is-open { opacity: 1; visibility: visible; transform: none; }
+.nl2sql-w.pos-left .w-panel { right: auto; left: 24px; transform-origin: bottom left; }
+.nl2sql-w .w-head { flex: 0 0 auto; padding: 12px 14px; background: var(--nl2sql-primary);
+  color: #fff; display: flex; align-items: center; gap: 8px; }
+.nl2sql-w .w-head-txt { flex: 1; min-width: 0; }
+.nl2sql-w .w-head-txt b { display: block; font-size: 15px; font-weight: 600; }
+.nl2sql-w .w-head-txt span { display: block; font-size: 11.5px; opacity: .85;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nl2sql-w .w-icon { flex: 0 0 auto; width: 30px; height: 30px; padding: 0; border: 0;
+  background: transparent; color: #fff; border-radius: 6px;
+  display: flex; align-items: center; justify-content: center; }
+.nl2sql-w .w-icon:hover { background: rgba(255,255,255,.18); filter: none; }
+.nl2sql-w .w-icon svg { width: 16px; height: 16px; }
+.nl2sql-w .w-body { flex: 1 1 auto; overflow-y: auto; padding: 14px; }
+.nl2sql-w .w-foot { flex: 0 0 auto; padding: 10px 14px 12px;
+  border-top: 1px solid var(--nl2sql-line); background: var(--nl2sql-soft); }
+.nl2sql-w .w-foot textarea { resize: none; min-height: 54px; max-height: 110px; }
+.nl2sql-w .w-foot-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.nl2sql-w .w-foot-row .w-hint { flex: 1; }
+
+.nl2sql-w .w-banner { display: none; border-radius: 8px; padding: 9px 11px;
+  margin-bottom: 12px; font-size: 12.5px; }
+.nl2sql-w .w-banner.show { display: block; }
+.nl2sql-w .w-banner.err { background: #fdecec; color: #a12b2b; border: 1px solid #f5c6c6; }
+.nl2sql-w .w-banner.info { background: #eef3ff; color: #1a4f9c; border: 1px solid #cfdffb; }
+.nl2sql-w .w-chips { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 12px; }
+.nl2sql-w .w-chip { border: 1px solid var(--nl2sql-line); background: var(--nl2sql-soft);
+  color: var(--nl2sql-text); border-radius: 999px; padding: 5px 11px; font-size: 12px; cursor: pointer; }
+.nl2sql-w .w-chip:hover { border-color: var(--nl2sql-primary); color: var(--nl2sql-primary); }
+.nl2sql-w .w-intro { padding: 16px; background: var(--nl2sql-soft);
+  border: 1px dashed var(--nl2sql-line); border-radius: 8px; font-size: 13px; }
+.nl2sql-w .w-intro b { display: block; margin-bottom: 4px; }
+.nl2sql-w .w-steps { display: flex; gap: 4px; margin: 10px 0; flex-wrap: wrap; }
+.nl2sql-w .w-step { font-size: 11px; color: var(--nl2sql-sub);
+  border: 1px solid var(--nl2sql-line); border-radius: 999px; padding: 2px 9px; }
+.nl2sql-w .w-step.on { color: var(--nl2sql-primary); border-color: var(--nl2sql-primary); background: var(--nl2sql-soft); }
+
+.nl2sql-w .w-answer { background: var(--nl2sql-soft); border: 1px solid var(--nl2sql-line);
+  border-radius: 8px; padding: 11px 13px; font-size: 13.5px; }
+.nl2sql-w .w-answer.streaming .w-a-text::after { content: ""; display: inline-block;
+  width: 5px; height: 13px; margin-left: 2px; vertical-align: -2px;
+  background: var(--nl2sql-primary); animation: nl2sqlBlink 1s steps(2,start) infinite; }
+@keyframes nl2sqlBlink { to { visibility: hidden; } }
+.nl2sql-w .w-muted { color: var(--nl2sql-sub); }
+.nl2sql-w .w-caliber { margin-top: 7px; font-size: 12px; color: var(--nl2sql-sub); }
+.nl2sql-w .w-meta { margin-top: 9px; padding-top: 8px; border-top: 1px dashed var(--nl2sql-line);
+  display: flex; flex-wrap: wrap; gap: 10px; font-size: 12px; color: var(--nl2sql-sub); }
+.nl2sql-w .w-meta b { color: var(--nl2sql-text); font-weight: 600; }
+.nl2sql-w .w-viznote { font-size: 12px; color: var(--nl2sql-sub); margin: 8px 0; }
+.nl2sql-w .w-empty { padding: 14px; background: var(--nl2sql-soft); border-radius: 6px; }
+.nl2sql-w .w-kpi-card { padding: 16px 18px; background: var(--nl2sql-soft); border-radius: 6px; margin-top: 10px; }
+.nl2sql-w .w-kpi-num { font-size: 32px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.nl2sql-w .w-kpi-lbl { margin-top: 5px; font-size: 12.5px; }
+.nl2sql-w .w-kpi-cal { margin-top: 3px; font-size: 11.5px; color: var(--nl2sql-sub); }
+.nl2sql-w .w-list-card { padding: 13px 14px; background: var(--nl2sql-soft); border-radius: 4px; margin-top: 10px; }
+.nl2sql-w .w-list-title { font-weight: 600; font-size: 13px; margin-bottom: 8px; }
+.nl2sql-w .w-list-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.nl2sql-w .w-list-chips .tag { font-size: 12px; background: var(--nl2sql-soft);
+  color: var(--nl2sql-primary); border: 1px solid var(--nl2sql-line);
+  border-radius: 999px; padding: 3px 10px; }
+.nl2sql-w .w-chartbox { margin-top: 6px; }
+.nl2sql-w .w-chartbox svg { width: 100%; height: auto; display: block; }
+.nl2sql-w .w-resbar { display: flex; align-items: center; justify-content: space-between; margin: 12px 0 6px; }
+.nl2sql-w .w-ptitle { font-weight: 600; font-size: 13px; }
+.nl2sql-w .w-scroll { overflow: auto; max-height: 220px; }
+.nl2sql-w table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.nl2sql-w th, .nl2sql-w td { text-align: left; padding: 6px 7px;
+  border-bottom: 1px solid var(--nl2sql-line); white-space: nowrap; }
+.nl2sql-w th { color: var(--nl2sql-sub); font-weight: 500; font-size: 12px; }
+.nl2sql-w td.num, .nl2sql-w th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.nl2sql-w .w-clarify { margin-top: 10px; padding: 11px; background: var(--nl2sql-soft);
+  border: 1px solid var(--nl2sql-line); border-radius: 8px; }
+.nl2sql-w .w-cq { margin-bottom: 10px; }
+.nl2sql-w .w-cq .q-text { font-weight: 600; font-size: 12.5px; margin-bottom: 5px; }
+.nl2sql-w .w-cq .opt { display: inline-block; border: 1px solid var(--nl2sql-line);
+  background: var(--nl2sql-surface); color: var(--nl2sql-text); border-radius: 999px;
+  padding: 3px 10px; margin: 0 6px 5px 0; font-size: 12px; cursor: pointer; }
+.nl2sql-w .w-cq .opt:hover, .nl2sql-w .w-cq .opt.on { border-color: var(--nl2sql-primary); color: var(--nl2sql-primary); }
+.nl2sql-w .w-clarify .ctip { font-size: 11.5px; color: var(--nl2sql-sub); }
+.nl2sql-w .w-fb { display: flex; gap: 6px; align-items: center; margin-top: 11px; flex-wrap: wrap; }
+.nl2sql-w .w-fb button { padding: 3px 9px; font-size: 11.5px; }
+@media (max-width: 480px) {
+  .nl2sql-w .w-fab { right: 16px; bottom: 16px; }
+  .nl2sql-w .w-fab-label { display: none; }
+  .nl2sql-w .w-panel { right: 12px; left: 12px; width: auto; bottom: 82px; height: calc(100vh - 100px); }
+}

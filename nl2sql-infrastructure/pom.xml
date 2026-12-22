@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>vip.changpeng</groupId>
+        <artifactId>nl2sql</artifactId>
+        <version>4.0.0-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>nl2sql-infrastructure</artifactId>
+
+    <dependencies>
+        <dependency>
+            <groupId>org.mybatis.spring.boot</groupId>
+            <artifactId>mybatis-spring-boot-starter</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.projectlombok</groupId>
+            <artifactId>lombok</artifactId>
+        </dependency>
+
+        <!-- 解析 jsonb 列（meta_column.options / sample_values） -->
+        <dependency>
+            <groupId>com.fasterxml.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+        </dependency>
+
+        <!-- Apache Calcite：只在这里用，作用是"把 SQL 文本解析成 AST 并吐出结构摘要"。 -->
+        <dependency>
+            <groupId>org.apache.calcite</groupId>
+            <artifactId>calcite-core</artifactId>
+            <version>1.40.0</version>
+        </dependency>
+
+        <!-- Redis：只服务开放平台的令牌状态与限流计数，不碰业务数据。 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-redis</artifactId>
+        </dependency>
+
+        <!-- 只取 BCrypt 一个工具，不引入整套 spring-security： client_secret 必须存哈希（库泄露即失守），而这里既不校验登录也不管会话—— 那些是 登录鉴权的事。 -->
+        <dependency>
+            <groupId>org.springframework.security</groupId>
+            <artifactId>spring-security-crypto</artifactId>
+        </dependency>
+
+        <!-- 系统模块 -->
+        <dependency>
+            <groupId>vip.changpeng</groupId>
+            <artifactId>nl2sql-domain</artifactId>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <finalName>nl2sql-infrastructure</finalName>
+    </build>
+
+</project>

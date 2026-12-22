@@ -1,0 +1,86 @@
+server:
+  port: 8091
+
+# 线程池配置
+thread:
+  pool:
+    executor:
+      config:
+        core-pool-size: 20
+        max-pool-size: 50
+        keep-alive-time: 5000
+        block-queue-size: 5000
+        policy: CallerRunsPolicy
+
+# 数据源：PostgreSQL 16 + pgvector（平台库 nl2sql_ddd）
+# 建库与种子数据见 docs/db/bootstrap.sh
+spring:
+  datasource:
+    url: jdbc:postgresql://127.0.0.1:15432/nl2sql_ddd
+    username: postgres
+    password: postgres
+    driver-class-name: org.postgresql.Driver
+    type: com.zaxxer.hikari.HikariDataSource
+    hikari:
+      pool-name: Nl2sqlHikariCP
+      minimum-idle: 5
+      maximum-pool-size: 20
+      connection-timeout: 30000
+      idle-timeout: 600000
+      max-lifetime: 1800000
+
+# MyBatis
+mybatis:
+  mapper-locations: classpath:mybatis/mapper/*.xml
+  config-location: classpath:mybatis/config/mybatis-config.xml
+  type-aliases-package: vip.changpeng.nl2sql.infrastructure.dao.po
+
+# Redis：登录会话、计划暂存、开放平台令牌状态与限流计数
+# 连接 16379 端口的 redis 容器；key 统一使用 openapi:* 等业务前缀。
+# 超时设短：Redis 不可用时快速失败，避免请求长时间挂起。
+spring.data.redis:
+  host: ${NL2SQL_REDIS_HOST:127.0.0.1}
+  port: ${NL2SQL_REDIS_PORT:16379}
+  timeout: 2s
+  connect-timeout: 1s
+
+# 日志
+logging:
+  level:
+    root: info
+  config: classpath:logback-spring.xml
+
+# 向量化：dev 档默认真实模型（text-embedding-v3），没有 Key 时 auto 自动退化为哈希向量。
+# 维度必须与 schema_chunk.embedding vector(1024) 一致，改维度要同时修改 DDL 并重建索引。
+# 召回前会校验 index_version，索引模式不一致时跳过向量通道。
+#
+# api-key 不在本文件写默认值，来源有两种：
+#   1) 开发机：项目根目录 application-local.yml（已 gitignore，由 application.yml 的 config.import 导入）
+#   2) CI / 生产：环境变量 NL2SQL_EMBEDDING_APIKEY（Spring 松散绑定映射到 nl2sql.embedding.api-key）
+nl2sql:
+  embedding:
+    provider: ${NL2SQL_EMBEDDING_PROVIDER:auto}
+    base-url: https://dashscope.aliyuncs.com/compatible-mode/v1
+    model: text-embedding-v3
+    dimension: 1024
+    # text-embedding-v3 单批上限为 10 条（v1/v2 为 25 条）
+    batch-size: 10
+    send-dimensions: true
+  # 对话模型：与向量化分别判断 Key；仅有向量化 Key 时对话使用离线桩（拒答，不编造答案）
+  llm:
+    provider: ${NL2SQL_LLM_PROVIDER:auto}
+    base-url: ${NL2SQL_LLM_BASE_URL:https://api.deepseek.com/v1}
+    model: ${NL2SQL_LLM_MODEL:deepseek-flash}
+    temperature: 0.0
+    json-mode: auto
+  # 提示词布局：legacy（指标/字段在系统段）| split（只留规则，数据进用户段）
+  prompt:
+    layout: ${NL2SQL_PROMPT_LAYOUT:legacy}
+  # 流式问答（GET /api/ask/stream）
+  # timeout-ms 需大于一次问答的最坏耗时，避免后台仍在执行而连接提前结束。
+  # expose-sql 控制 SQL（含表名列名）是否随流输出；开发环境默认开启便于排查，
+  # 生产环境建议关闭，避免向前端暴露库表结构。
+  ask:
+    stream:
+      timeout-millis: ${NL2SQL_ASK_STREAM_TIMEOUT_MS:120000}
+      expose-sql: ${NL2SQL_ASK_EXPOSE_SQL:true}

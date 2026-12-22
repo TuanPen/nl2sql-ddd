@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="vip.changpeng.nl2sql.infrastructure.dao.ISchemaChunkDao">
+
+    <resultMap id="chunkMap" type="vip.changpeng.nl2sql.infrastructure.dao.po.SchemaChunkPO">
+        <id column="id" property="id"/>
+        <result column="dataset_id" property="datasetId"/>
+        <result column="chunk_type" property="chunkType"/>
+        <result column="ref_key" property="refKey"/>
+        <result column="content" property="content"/>
+        <result column="index_version" property="indexVersion"/>
+        <result column="tenant_id" property="tenantId"/>
+        <result column="updated_at" property="updatedAt"/>
+        <result column="score" property="score"/>
+    </resultMap>
+
+    <sql id="columns">
+        id, dataset_id, chunk_type, ref_key, content, index_version, tenant_id, updated_at
+    </sql>
+
+    <!-- 余弦相似度 = 1 - 余弦距离（<=> 是余弦距离）。 -->
+    <select id="searchByVector" resultMap="chunkMap">
+        SELECT <include refid="columns"/>,
+               1 - (embedding &lt;=&gt; CAST(#{vector} AS vector)) AS score
+        FROM schema_chunk
+        WHERE dataset_id = #{datasetId}
+          AND embedding IS NOT NULL
+          AND 1 - (embedding &lt;=&gt; CAST(#{vector} AS vector)) &gt;= #{minScore}
+        ORDER BY embedding &lt;=&gt; CAST(#{vector} AS vector)
+        LIMIT #{topK}
+    </select>
+
+    <select id="listByDataset" resultMap="chunkMap">
+        SELECT <include refid="columns"/>
+        FROM schema_chunk
+        WHERE dataset_id = #{datasetId}
+        ORDER BY id
+    </select>
+
+    <select id="selectIndexVersion" resultType="java.lang.String">
+        SELECT index_version
+        FROM schema_chunk
+        WHERE dataset_id = #{datasetId}
+        ORDER BY id
+        LIMIT 1
+    </select>
+
+    <select id="countByDataset" resultType="int">
+        SELECT COUNT(*) FROM schema_chunk WHERE dataset_id = #{datasetId}
+    </select>
+
+    <delete id="deleteByDataset">
+        DELETE FROM schema_chunk WHERE dataset_id = #{datasetId}
+    </delete>
+
+    <insert id="insertBatch">
+        INSERT INTO schema_chunk (dataset_id, chunk_type, ref_key, content, embedding, index_version, tenant_id)
+        VALUES
+        <foreach collection="list" item="item" separator=",">
+            (#{item.datasetId}, #{item.chunkType}, #{item.refKey}, #{item.content},
+             CAST(#{item.embedding} AS vector), #{item.indexVersion}, #{item.tenantId})
+        </foreach>
+    </insert>
+
+</mapper>

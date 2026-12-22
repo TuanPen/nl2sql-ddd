@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="vip.changpeng.nl2sql.infrastructure.dao.IOpenApiUsageDao">
+
+    <!-- ★ 必须显式写 resultMap：mybatis-config.xml 没有开 mapUnderscoreToCamelCase， 全仓 mapper 都靠它把下划线列映射到驼峰字段。 -->
+    <resultMap id="UsageMap" type="vip.changpeng.nl2sql.infrastructure.dao.po.OpenApiUsagePO">
+        <result column="total" property="total"/>
+        <result column="ok" property="ok"/>
+        <result column="refused" property="refused"/>
+        <result column="failed" property="failed"/>
+        <result column="empty" property="empty"/>
+        <result column="clarify" property="clarify"/>
+        <result column="cache_hits" property="cacheHits"/>
+        <result column="avg_elapsed_ms" property="avgElapsedMs"/>
+        <result column="prompt_tokens" property="promptTokens"/>
+        <result column="completion_tokens" property="completionTokens"/>
+        <result column="cached_tokens" property="cachedTokens"/>
+        <result column="first_at" property="firstAt"/>
+        <result column="last_at" property="lastAt"/>
+    </resultMap>
+
+    <!-- 开放平台用量。 -->
+    <select id="usage" resultMap="UsageMap">
+        SELECT
+            count(*)                                                  AS total,
+            count(*) FILTER (WHERE outcome = 'OK')                    AS ok,
+            count(*) FILTER (WHERE outcome = 'REFUSED')               AS refused,
+            count(*) FILTER (WHERE outcome = 'FAILED')                AS failed,
+            count(*) FILTER (WHERE outcome = 'EMPTY')                 AS empty,
+            count(*) FILTER (WHERE outcome = 'CLARIFY')               AS clarify,
+            count(*) FILTER (WHERE cache_hit)                         AS cache_hits,
+            COALESCE(round(avg(elapsed_ms))::bigint, 0)               AS avg_elapsed_ms,
+            COALESCE(sum(prompt_tokens), 0)                           AS prompt_tokens,
+            COALESCE(sum(completion_tokens), 0)                       AS completion_tokens,
+            COALESCE(sum(cached_tokens), 0)                           AS cached_tokens,
+            min(created_at)                                           AS first_at,
+            max(created_at)                                           AS last_at
+        FROM query_log
+        WHERE app_id = #{appId}
+          AND created_at >= now() - make_interval(days => #{days})
+    </select>
+
+</mapper>

@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第三方系统 · 集成问一问（最小可用示例）</title>
+<!-- 这是「第三方系统如何嵌入问一问」的最小可用示例。 -->
+<style>
+  body { margin: 0; font-family: -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+         background: #f5f6f8; color: #1f2329; }
+  .top { background: #fff; border-bottom: 1px solid #e5e6eb; padding: 14px 24px;
+         display: flex; align-items: center; gap: 12px; }
+  .logo { width: 28px; height: 28px; border-radius: 6px; background: #1668dc;
+          color: #fff; display: grid; place-items: center; font-weight: 700; font-size: 14px; }
+  .top h1 { font-size: 15px; margin: 0; font-weight: 600; }
+  .top .tag { font-size: 12px; color: #86909c; }
+  .wrap { max-width: 880px; margin: 24px auto; padding: 0 20px; }
+  .card { background: #fff; border: 1px solid #e5e6eb; border-radius: 10px; padding: 20px 22px; margin-bottom: 16px; }
+  .card h2 { font-size: 14px; margin: 0 0 10px; }
+  .card p { font-size: 13px; color: #4e5969; line-height: 1.7; margin: 6px 0; }
+  .card code { background: #f2f3f5; padding: 1px 5px; border-radius: 3px;
+               font-size: 12.5px; font-family: Consolas, Monaco, monospace; }
+  pre { background: #1f2329; color: #e5e6eb; border-radius: 8px; padding: 14px 16px;
+        overflow-x: auto; font-size: 12.5px; line-height: 1.65;
+        font-family: Consolas, Monaco, monospace; }
+  pre .c { color: #86909c; }
+  pre .s { color: #7ee787; }
+  pre .k { color: #79c0ff; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
+  .row label { font-size: 12.5px; color: #4e5969; }
+  .row input { border: 1px solid #d9dbe0; border-radius: 6px; padding: 6px 9px;
+               font-size: 12.5px; width: 300px; font-family: Consolas, monospace; }
+  .btn { border: 1px solid #1668dc; background: #1668dc; color: #fff; border-radius: 6px;
+         padding: 6px 14px; font-size: 12.5px; cursor: pointer; }
+  .btn.ghost { background: #fff; color: #1668dc; }
+  .state { font-size: 12.5px; padding: 8px 12px; border-radius: 6px; margin-top: 12px; }
+  .state.ok { background: #e8f7ef; color: #1a7f37; }
+  .state.err { background: #ffece8; color: #cb2634; }
+  .state.wait { background: #fff7e8; color: #a86a00; }
+</style>
+</head>
+<body>
+
+<div class="top">
+  <div class="logo">ERP</div>
+  <h1>某某 ERP 系统</h1>
+  <span class="tag">模拟第三方业务系统 · 右下角是嵌入的问一问组件</span>
+</div>
+
+<div class="wrap">
+  <div class="card">
+    <h2>这是第三方系统本身</h2>
+    <p>下面这些内容属于第三方，和问一问组件没有任何耦合。组件以浮窗形式挂在右下角，
+       点开才展开 —— 这样不会打断业务操作。</p>
+  </div>
+
+  <div class="card">
+    <h2>集成代码（全部三行）</h2>
+    <pre><span class="c">&lt;!-- 1. 引入 SDK --&gt;</span>
+&lt;<span class="k">script</span> src=<span class="s">"https://你的平台/widget/nl2sql-widget.js"</span>&gt;&lt;/<span class="k">script</span>&gt;
+
+&lt;<span class="k">script</span>&gt;
+<span class="c">// 2. 挂载。endpoint 指向你自己服务端的代理，不是我们的域名</span>
+<span class="k">const</span> w = Nl2SqlWidget.mount({
+  endpoint: <span class="s">'/api/nl2sql'</span>,
+  theme: { primary: <span class="s">'#1668dc'</span> },   <span class="c">// 跟随你们主色</span>
+  position: <span class="s">'bottom-right'</span>,
+  autoOpen: <span class="k">false</span>              <span class="c">// 不建议自动弹，会打断操作</span>
+});
+
+<span class="c">// 3. 可选：监听事件，接入你们自己的埋点/工单</span>
+w.on(<span class="s">'ask:done'</span>, d =&gt; console.log(<span class="s">'答完了'</span>, d));
+&lt;/<span class="k">script</span>&gt;</pre>
+  </div>
+
+  <div class="card">
+    <h2>本页可实测</h2>
+    <p>下面填代理地址后点「挂载」，就能看到右下角出现组件。这是真跑，不是截图。</p>
+    <div class="row">
+      <label>代理地址</label>
+      <input id="endpoint" value="http://localhost:3001/api/nl2sql">
+      <button class="btn" id="mount">挂载</button>
+      <button class="btn ghost" id="destroy">卸载</button>
+    </div>
+    <div id="state" class="state wait">未挂载</div>
+  </div>
+
+  <div class="card">
+    <h2>为什么不做成 iframe</h2>
+    <p><b>iframe 的问题不是技术，是体验</b>：高度固定会导致内容被裁（答完一条要滚动整个 iframe）、
+       无法跟随你们的主色、弹层层级和你们自己的弹窗打架、移动端软键盘遮住输入框。
+       代价是 SDK 要处理样式隔离，所以 SDK 用了<code>.nl2sql-w</code> 前缀 + CSS 变量，
+       且不注入任何全局样式（除了一个带 <code>data-nl2sql-widget-style</code> 标记的 style 标签）。</p>
+    <p><b>什么情况下才该用 iframe</b>：你们的前端框架会全局污染 CSS（比如全局 <code>* { box-sizing }</code>
+       加 <code>!important</code>），或者你们完全不想让第三方 JS 进自己的页面。
+       这两种情况 SDK 提供不了隔离，那就退回 iframe —— 但接受上面那些体验损失。</p>
+  </div>
+</div>
+
+<script src="/widget/nl2sql-widget.js"></script>
+<script>
+  var current = null;
+  var stateEl = document.getElementById('state');
+
+  function setState(cls, text) {
+    stateEl.className = 'state ' + cls;
+    stateEl.textContent = text;
+  }
+
+  document.getElementById('mount').addEventListener('click', function () {
+    var endpoint = document.getElementById('endpoint').value.trim();
+    if (!endpoint) return setState('err', '请填代理地址');
+    if (current) return setState('err', '已经挂载了，先卸载');
+
+    try {
+      current = Nl2SqlWidget.mount({
+        endpoint: endpoint,
+        theme: { primary: '#1668dc' },
+        position: 'bottom-right',
+        autoOpen: false
+      });
+    } catch (e) {
+      return setState('err', '挂载失败：' + e.message);
+    }
+
+    setState('wait', '已挂载，正在拉 profile…');
+
+    // ready 才是"真的连上了"：它意味着代理换到了 token、profile 也回来了。
+    current.on('ready', function (p) {
+      setState('ok', '已连接：' + (p && p.appName ? p.appName : '问一问')
+        + (p && p.datasetCode ? ' · 业务域 ' + p.datasetCode : ''));
+    });
+    current.on('error', function (e) {
+      setState('err', '连接失败：' + (e && e.message ? e.message : JSON.stringify(e)));
+    });
+  });
+
+  document.getElementById('destroy').addEventListener('click', function () {
+    if (!current) return setState('err', '还没挂载');
+    current.destroy();
+    current = null;
+    setState('wait', '已卸载');
+  });
+</script>
+</body>
+</html>

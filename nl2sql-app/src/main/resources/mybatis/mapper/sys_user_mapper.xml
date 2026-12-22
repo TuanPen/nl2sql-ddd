@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="vip.changpeng.nl2sql.infrastructure.dao.ISysUserDao">
+
+    <!-- ★ 显式 resultMap：全局没开 mapUnderscoreToCamelCase（见 docs/工程规范.md §6.3）。 -->
+    <resultMap id="UserMap" type="vip.changpeng.nl2sql.infrastructure.dao.po.SysUserPO">
+        <id column="user_id" property="userId"/>
+        <result column="user_name" property="userName"/>
+        <result column="nick_name" property="nickName"/>
+        <result column="password" property="password"/>
+        <result column="status" property="status"/>
+        <result column="del_flag" property="delFlag"/>
+        <result column="tenant_id" property="tenantId"/>
+    </resultMap>
+
+    <!-- 不过滤 del_flag：已删除的用户要给"账号已被删除"这种明确回答， 而不是"用户不存在"——后者会让人怀疑自己记错了名字。 -->
+    <select id="selectByUserName" resultMap="UserMap">
+        SELECT user_id, user_name, nick_name, password, status, del_flag, tenant_id
+        FROM sys_user
+        WHERE user_name = #{userName}
+    </select>
+
+    <select id="selectById" resultMap="UserMap">
+        SELECT user_id, user_name, nick_name, password, status, del_flag, tenant_id
+        FROM sys_user
+        WHERE user_id = #{userId}
+    </select>
+
+    <!-- 角色编码。 -->
+    <select id="selectRoleKeys" resultType="string">
+        SELECT r.role_key
+        FROM sys_user_role ur
+        JOIN sys_role r ON r.role_id = ur.role_id
+        WHERE ur.user_id = #{userId}
+          AND r.status = '0'
+          AND COALESCE(r.del_flag, '0') = '0'
+        ORDER BY r.role_id
+    </select>
+
+    <!-- 扁平权限点。 -->
+    <select id="selectPermissions" resultType="string">
+        SELECT DISTINCT m.perms
+        FROM sys_user_role ur
+        JOIN sys_role r ON r.role_id = ur.role_id
+        JOIN sys_role_menu rm ON rm.role_id = r.role_id
+        JOIN sys_menu m ON m.menu_id = rm.menu_id
+        WHERE ur.user_id = #{userId}
+          AND m.perms IS NOT NULL AND m.perms &lt;&gt; ''
+          AND r.status = '0' AND COALESCE(r.del_flag, '0') = '0'
+          AND m.status = '0'
+        ORDER BY m.perms
+    </select>
+
+    <!-- 某租户下未删除的用户 id。 -->
+    <select id="selectUserIdsOfTenant" resultType="long">
+        SELECT user_id FROM sys_user
+        WHERE tenant_id = #{tenantId}
+          AND COALESCE(del_flag, '0') = '0'
+    </select>
+
+</mapper>

@@ -1,0 +1,10 @@
+spring:
+  application:
+    name: nl2sql
+  profiles:
+    active: dev
+  # 本地私密配置（不入库）：将模型 API Key 等写入项目根目录的 application-local.yml。
+  # optional 前缀表示文件不存在时不报错，使用各 profile 中的默认值。
+  # 同时兼容从项目根目录启动与从模块目录执行测试两种工作目录。
+  config:
+    import: optional:file:./application-local.yml,optional:file:../application-local.yml

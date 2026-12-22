@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="vip.changpeng.nl2sql.infrastructure.dao.ITenantDao">
+
+    <resultMap id="TenantMap" type="vip.changpeng.nl2sql.infrastructure.dao.po.TenantPO">
+        <id column="tenant_id" property="tenantId"/>
+        <result column="tenant_code" property="tenantCode"/>
+        <result column="tenant_name" property="tenantName"/>
+        <result column="status" property="status"/>
+        <result column="expire_at" property="expireAt"/>
+        <result column="max_datasources" property="maxDatasources"/>
+        <result column="max_datasets" property="maxDatasets"/>
+        <result column="open_app_quota" property="openAppQuota"/>
+        <result column="remark" property="remark"/>
+        <result column="create_by" property="createBy"/>
+        <result column="create_time" property="createTime"/>
+        <result column="update_by" property="updateBy"/>
+        <result column="update_time" property="updateTime"/>
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        tenant_id, tenant_code, tenant_name, status, expire_at,
+        max_datasources, max_datasets, open_app_quota, remark,
+        create_by, create_time, update_by, update_time
+    </sql>
+
+    <select id="selectById" resultMap="TenantMap">
+        SELECT
+        <include refid="Base_Column_List"/>
+        FROM sys_tenant
+        WHERE tenant_id = #{tenantId}
+    </select>
+
+    <select id="selectByCode" resultMap="TenantMap">
+        SELECT
+        <include refid="Base_Column_List"/>
+        FROM sys_tenant
+        WHERE tenant_code = #{tenantCode}
+    </select>
+
+    <select id="selectAll" resultMap="TenantMap">
+        SELECT
+        <include refid="Base_Column_List"/>
+        FROM sys_tenant
+        ORDER BY tenant_id
+    </select>
+
+    <!-- 配额判定用的加锁读。 -->
+    <select id="selectForUpdate" resultMap="TenantMap">
+        SELECT
+        <include refid="Base_Column_List"/>
+        FROM sys_tenant
+        WHERE tenant_id = #{tenantId}
+        FOR UPDATE
+    </select>
+
+    <!-- 写（登录鉴权） -->
+
+    <!-- tenant_id 交给库的 identity 序列生成。 -->
+    <insert id="insert" parameterType="vip.changpeng.nl2sql.infrastructure.dao.po.TenantPO"
+            useGeneratedKeys="true" keyProperty="tenantId">
+        INSERT INTO sys_tenant (tenant_code, tenant_name, status, expire_at,
+                                max_datasources, max_datasets, open_app_quota, remark)
+        VALUES (#{tenantCode}, #{tenantName}, #{status},
+                #{expireAt,jdbcType=TIMESTAMP},
+                #{maxDatasources}, #{maxDatasets}, #{openAppQuota}, #{remark,jdbcType=VARCHAR})
+    </insert>
+
+    <!-- 改配置。 -->
+    <update id="update" parameterType="vip.changpeng.nl2sql.infrastructure.dao.po.TenantPO">
+        UPDATE sys_tenant
+        SET tenant_name     = #{tenantName},
+            status          = #{status},
+            expire_at       = #{expireAt,jdbcType=TIMESTAMP},
+            max_datasources = #{maxDatasources},
+            max_datasets    = #{maxDatasets},
+            open_app_quota  = #{openAppQuota},
+            remark          = #{remark,jdbcType=VARCHAR},
+            update_time     = now()
+        WHERE tenant_id = #{tenantId}
+    </update>
+
+    <update id="updateStatus">
+        UPDATE sys_tenant
+        SET status = #{status}, update_time = now()
+        WHERE tenant_id = #{tenantId}
+    </update>
+
+    <!-- 该租户下的用户 id。 -->
+    <select id="selectUserIds" resultType="long">
+        SELECT user_id FROM sys_user
+        WHERE tenant_id = #{tenantId}
+          AND COALESCE(del_flag, '0') = '0'
+    </select>
+
+</mapper>

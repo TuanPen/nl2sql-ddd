@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Nl2SqlWidget · SDK 接入示例</title>
+<!-- 这是「形态 A：JS SDK / Widget」的接入示例页。 -->
+<style>
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #f5f7fa; color: #303133;
+    font: 14px/1.7 -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; }
+  .top { height: 52px; background: #fff; border-bottom: 1px solid #e4e7ed;
+    display: flex; align-items: center; padding: 0 28px; gap: 24px; }
+  .logo { font-weight: 700; color: #1f6feb; }
+  .nav { color: #909399; font-size: 13px; }
+  .main { max-width: 940px; margin: 0 auto; padding: 36px 24px 120px; }
+  h1 { font-size: 22px; margin: 0 0 8px; }
+  h2 { font-size: 15px; margin: 0 0 12px; }
+  p { color: #606266; margin: 0 0 10px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 22px; }
+  @media (max-width: 760px) { .grid { grid-template-columns: 1fr; } }
+  .card { background: #fff; border: 1px solid #e4e7ed; border-radius: 10px; padding: 18px 20px; }
+  .card.wide { grid-column: 1 / -1; }
+  .tip { background: #eef3ff; border: 1px solid #d7e4fb; color: #1a4f9c;
+    border-radius: 8px; padding: 10px 14px; font-size: 13px; margin-bottom: 14px; }
+  .btnrow { display: flex; flex-wrap: wrap; gap: 8px; }
+  button { font: inherit; cursor: pointer; border: 1px solid #1f6feb; background: #fff;
+    color: #1f6feb; border-radius: 8px; padding: 6px 13px; font-size: 13px; }
+  button:hover { background: #eef3ff; }
+  button.primary { background: #1f6feb; color: #fff; }
+  button.danger { border-color: #d64545; color: #d64545; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  pre { background: #1f2430; color: #d6deeb; border-radius: 8px; padding: 14px 16px;
+    overflow: auto; font: 12.5px/1.7 ui-monospace, Consolas, monospace; margin: 0; }
+  pre .k { color: #7ec8ff; } pre .s { color: #a5e2a5; } pre .c { color: #8a93a5; }
+  #events { background: #fafbfc; border: 1px solid #e4e7ed; border-radius: 8px;
+    padding: 10px 12px; height: 168px; overflow: auto;
+    font: 12px/1.7 ui-monospace, Consolas, monospace; color: #606266; }
+  #events div { border-bottom: 1px dashed #eef0f4; padding: 1px 0; }
+  #events b { color: #1f6feb; font-weight: 600; }
+  .swatch { display: inline-block; width: 11px; height: 11px; border-radius: 50%; vertical-align: -1px; margin-right: 5px; }
+  code { background: #f2f4f7; padding: 1px 5px; border-radius: 4px; font-size: 12.5px; }
+</style>
+</head>
+<body>
+<div class="top"><span class="logo">合作方业务系统</span>
+  <span class="nav">首页</span><span class="nav">经营看板</span><span class="nav">设置</span></div>
+
+<div class="main">
+  <h1>Nl2SqlWidget · SDK 接入示例</h1>
+  <p>这是个普通的第三方页面。右下角的问一问是 <code>&lt;script&gt;</code> 贴进来的 SDK，没有 iframe、没有框架依赖、没有凭证。</p>
+  <div class="tip">
+    <b>强制服务端代理</b>：SDK 只请求本演示代理（默认 <code id="epText">http:// localhost:3001/api/nl2sql</code>，
+    可用 <code>?endpoint=</code> 覆盖），由代理持 <code>client_secret</code> 换 token 再转发平台。
+    浏览器里搜不到任何秘钥或 Authorization 头。
+  </div>
+  <div class="tip" style="background:#f2faf6;border-color:#d6ece0;color:#1a6048">
+    本页演示的是 <b>形态 A 浮窗</b>。要让问答区长在页面里（B 内联）或做成整页（C），
+    见 <a href="/demo/custom-api-demo.html">B 内联 / 纯 API</a> 与
+    <a href="/demo/fullpage-demo.html">C 整页</a> —— 同一个渲染内核，画面效果一致。
+  </div>
+
+  <div class="grid">
+    <section class="card">
+      <h2>① 主题（CSS 变量，实时生效）</h2>
+      <div class="btnrow">
+        <button class="primary" data-theme="blue"><span class="swatch" style="background:#1f6feb"></span>默认蓝</button>
+        <button data-theme="green"><span class="swatch" style="background:#0f9d70"></span>品牌绿</button>
+        <button data-theme="dark"><span class="swatch" style="background:#4d8dff"></span>深色</button>
+      </div>
+      <p style="margin-top:14px;font-size:12.5px">调用 <code>w.setTheme({...})</code>，不用重新挂载，浮窗状态和已有答案都保留。</p>
+    </section>
+
+    <section class="card">
+      <h2>② 生命周期</h2>
+      <div class="btnrow">
+        <button id="btnOpen">open()</button>
+        <button id="btnClose">close()</button>
+        <button id="btnToggle">toggle()</button>
+        <button id="btnAsk">编程式 ask()</button>
+        <button id="btnDestroy" class="danger">destroy()</button>
+        <button id="btnMount" class="primary" disabled>重新 mount()</button>
+      </div>
+      <p style="margin-top:14px;font-size:12.5px"><code>destroy()</code> 会移除全部 DOM 与事件监听，再挂载是一台干净的。</p>
+    </section>
+
+    <section class="card wide">
+      <h2>③ 接入代码（就这么多）</h2>
+<pre><span class="c">&lt;!-- 一行 script + 一次 mount --&gt;</span>
+&lt;script src="/widget/nl2sql-widget.js"&gt;&lt;/script&gt;
+&lt;script&gt;
+  <span class="k">const</span> w = Nl2SqlWidget.mount({
+    endpoint: <span class="s">'/api/nl2sql'</span>,   <span class="c">// 你们自己的服务端代理，同源即可</span>
+    theme: { primary: <span class="s">'#0f9d70'</span> },
+    position: <span class="s">'bottom-right'</span>
+  });
+
+  w.on(<span class="s">'ask:done'</span>, ({ queryLogId }) =&gt; console.log(queryLogId));
+  <span class="c">// w.open() / w.close() / w.ask('今年订单总额') / w.destroy()</span>
+&lt;/script&gt;</pre>
+    </section>
+
+    <section class="card wide">
+      <h2>④ 事件日志（SDK 回调）</h2>
+      <div id="events"></div>
+    </section>
+  </div>
+</div>
+
+<script src="/widget/nl2sql-widget.js"></script>
+<script>
+"use strict";
+
+var THEMES = {
+  blue:  { primary: "#1f6feb", surface: "#fff",    text: "#303133", sub: "#909399", line: "#e4e7ed", soft: "#f7f9fc", radius: "14px" },
+  green: { primary: "#0f9d70", surface: "#ffffff", text: "#26332c", sub: "#7c8c84", line: "#dcefe5", soft: "#f2faf6", radius: "18px" },
+  dark:  { primary: "#4d8dff", surface: "#20242c", text: "#e8eaed", sub: "#9aa0a6", line: "#3a3f4a", soft: "#2a2f38", radius: "14px" }
+};
+// 代理地址。
+var ENDPOINT = new URLSearchParams(location.search).get("endpoint")
+  || "http://localhost:3001/api/nl2sql";
+var epText = document.getElementById("epText");
+if (epText) epText.textContent = ENDPOINT;
+var w = null;
+
+function log(name, detail) {
+  var box = document.getElementById("events");
+  var d = document.createElement("div");
+  var t = new Date().toTimeString().slice(0, 8);
+  d.innerHTML = "<b>" + t + " " + name + "</b> " + (detail || "");
+  box.appendChild(d);
+  box.scrollTop = box.scrollHeight;
+}
+
+function mountWidget() {
+  w = Nl2SqlWidget.mount({ endpoint: ENDPOINT, theme: THEMES.blue, position: "bottom-right" });
+  ["ready", "open", "close", "ask:start", "ask:done", "ask:fail", "error", "destroy"].forEach(function (ev) {
+    w.on(ev, function (payload) {
+      var brief = "";
+      if (ev === "ready") brief = (payload && payload.appName) || "";
+      if (ev === "ask:start") brief = payload && payload.question;
+      if (ev === "ask:done") brief = "logId=" + (payload && payload.queryLogId);
+      if (ev === "ask:fail" || ev === "error") brief = (payload && payload.message) || "";
+      log(ev, brief);
+    });
+  });
+  document.getElementById("btnMount").disabled = true;
+  document.getElementById("btnDestroy").disabled = false;
+  log("mount", "endpoint=" + ENDPOINT);
+}
+
+document.querySelectorAll("button[data-theme]").forEach(function (b) {
+  b.addEventListener("click", function () {
+    var name = b.getAttribute("data-theme");
+    if (w) w.setTheme(THEMES[name]);
+    log("setTheme", name);
+    document.querySelectorAll("button[data-theme]").forEach(function (x) { x.classList.remove("primary"); });
+    b.classList.add("primary");
+  });
+});
+document.getElementById("btnOpen").addEventListener("click", function () { if (w) w.open(); });
+document.getElementById("btnClose").addEventListener("click", function () { if (w) w.close(); });
+document.getElementById("btnToggle").addEventListener("click", function () { if (w) w.toggle(); });
+document.getElementById("btnAsk").addEventListener("click", function () {
+  if (w) { w.open(); w.ask("按月统计今年销售总额"); }
+});
+document.getElementById("btnDestroy").addEventListener("click", function () {
+  if (!w) return;
+  w.destroy(); w = null;
+  document.getElementById("btnMount").disabled = false;
+  document.getElementById("btnDestroy").disabled = true;
+});
+document.getElementById("btnMount").addEventListener("click", mountWidget);
+
+mountWidget();
+</script>
+</body>
+</html>

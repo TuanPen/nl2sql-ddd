@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="vip.changpeng.nl2sql.infrastructure.dao.IPlanCacheDao">
+
+    <resultMap id="PlanCacheMap" type="vip.changpeng.nl2sql.infrastructure.dao.po.PlanCachePO">
+        <id column="cache_key" property="cacheKey"/>
+        <result column="dataset_code" property="datasetCode"/>
+        <result column="tenant_id" property="tenantId"/>
+        <result column="question_norm" property="questionNorm"/>
+        <result column="model_tier" property="modelTier"/>
+        <result column="plan_format" property="planFormat"/>
+        <result column="semantic_digest" property="semanticDigest"/>
+        <result column="plan_json" property="planJson"/>
+        <result column="hit_count" property="hitCount"/>
+        <result column="created_at" property="createdAt"/>
+        <result column="last_hit_at" property="lastHitAt"/>
+    </resultMap>
+
+    <select id="selectByKey" resultMap="PlanCacheMap">
+        SELECT cache_key, dataset_code, tenant_id, question_norm, model_tier, plan_format,
+        semantic_digest, plan_json, hit_count, created_at, last_hit_at
+        FROM semantic_plan_cache
+        WHERE cache_key = #{cacheKey}
+    </select>
+
+    <insert id="upsert">
+        INSERT INTO semantic_plan_cache
+        (cache_key, dataset_code, tenant_id, question_norm, model_tier, plan_format,
+        semantic_digest, plan_json)
+        VALUES
+        (#{cacheKey}, #{datasetCode}, #{tenantId}, #{questionNorm}, #{modelTier}, #{planFormat},
+        #{semanticDigest}, CAST(#{planJson} AS jsonb))
+        ON CONFLICT (cache_key) DO UPDATE
+        SET plan_json = EXCLUDED.plan_json
+    </insert>
+
+    <update id="touchHit">
+        UPDATE semantic_plan_cache
+        SET hit_count = hit_count + 1, last_hit_at = now()
+        WHERE cache_key = #{cacheKey}
+    </update>
+
+    <delete id="deleteByKey">
+        DELETE FROM semantic_plan_cache WHERE cache_key = #{cacheKey}
+    </delete>
+
+    <!-- 归因：同数据集 + 同租户 + 同问句下缓存过的配置。 -->
+    <resultMap id="HistoryMap" type="vip.changpeng.nl2sql.infrastructure.dao.po.PlanCacheHistoryPO">
+        <result column="model_tier" property="modelTier"/>
+        <result column="plan_format" property="planFormat"/>
+        <result column="semantic_digest" property="semanticDigest"/>
+    </resultMap>
+
+    <select id="selectHistoryByQuestion" resultMap="HistoryMap">
+        SELECT model_tier, plan_format, semantic_digest
+        FROM semantic_plan_cache
+        WHERE dataset_code = #{datasetCode}
+        AND tenant_id = #{tenantId}
+        AND question_norm = #{questionNorm}
+        ORDER BY created_at DESC
+        LIMIT #{limit}
+    </select>
+
+    <!-- 现状聚合。 -->
+    <resultMap id="StatsMap" type="vip.changpeng.nl2sql.infrastructure.dao.po.PlanCacheStatsPO">
+        <result column="total" property="total"/>
+        <result column="active7d" property="active7d"/>
+        <result column="active30d" property="active30d"/>
+        <result column="stale" property="stale"/>
+    </resultMap>
+
+    <select id="selectStats" resultMap="StatsMap">
+        SELECT count(*)::int AS total,
+        count(*) FILTER (WHERE COALESCE(last_hit_at, created_at) >= now() - interval '7 days')::int AS active7d,
+        count(*) FILTER (WHERE COALESCE(last_hit_at, created_at) >= now() - interval '30 days')::int AS active30d,
+        count(*) FILTER (WHERE semantic_digest IS DISTINCT FROM #{currentDigest})::int AS stale
+        FROM semantic_plan_cache
+        WHERE dataset_code = #{datasetCode}
+        AND tenant_id = #{tenantId}
+    </select>
+
+    <resultMap id="StaleQuestionMap" type="vip.changpeng.nl2sql.infrastructure.dao.po.PlanCacheQuestionPO">
+        <result column="question_norm" property="questionNorm"/>
+        <result column="last_used_at" property="lastUsedAt"/>
+    </resultMap>
+
+    <select id="selectStaleQuestions" resultMap="StaleQuestionMap">
+        SELECT question_norm,
+        COALESCE(last_hit_at, created_at) AS last_used_at
+        FROM semantic_plan_cache
+        WHERE dataset_code = #{datasetCode}
+        AND tenant_id = #{tenantId}
+        AND semantic_digest IS DISTINCT FROM #{currentDigest}
+        ORDER BY last_used_at DESC
+        LIMIT #{limit}
+    </select>
+
+</mapper>

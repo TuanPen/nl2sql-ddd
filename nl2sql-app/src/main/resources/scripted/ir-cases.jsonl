@@ -1,0 +1,24 @@
+# 预置脚本：ERP 域 A 批问句 -> 录制时的模型原始输出，回放时逐字返回。
+# 重新录制：NL2SQL_RECORD_FIXTURE=1 mvn -o test -Dtest=ScriptedFixtureRecordTest -DfailIfNoSpecifiedTests=false -pl nl2sql-app -am
+#
+# Q13 是人工改写的：录制时模型把「各个行业」映射成 md_customer.region 分组，属于答非所问。
+# ERP 语义层没有客户行业字段，正确行为是拒答（依据 nl2sql/docs/37 §4.1 标注「应拒答」）。
+# 结论：录制不能盲信模型 —— 能编译不等于答对了问题。
+{"question":"今年的销售总额是多少","raw":"{\"metric\":\"sd_sales_order_total_amount\",\"dimensions\":[],\"filters\":[],\"timeRange\":{\"field\":\"sd_sales_order.order_date\",\"from\":\"2026\",\"to\":\"2026\"}}"}
+{"question":"一共有多少张销售订单","raw":"{\"metric\":\"cnt_sd_sales_order\",\"dimensions\":[],\"filters\":[],\"timeRange\":null}"}
+{"question":"已发货的销售订单有多少张","raw":"{\"metric\":\"cnt_sd_sales_order\",\"filters\":[{\"field\":\"sd_sales_order.order_status\",\"op\":\"EQ\",\"values\":[\"已发货\"]}],\"timeRange\":null}"}
+{"question":"按客户统计销售总额，给出前五名","raw":"{\"metric\":\"sd_sales_order_total_amount\",\"dimensions\":[{\"field\":\"md_customer.customer_name\"}],\"filters\":[],\"timeRange\":null,\"orderBy\":\"DESC\",\"limit\":5}"}
+{"question":"按月统计今年的销售总额","raw":"{\"metric\":\"sd_sales_order_total_amount\",\"dimensions\":[{\"field\":\"sd_sales_order.order_date\",\"grain\":\"MONTH\"}],\"filters\":[],\"timeRange\":{\"field\":\"sd_sales_order.order_date\",\"from\":\"2026\",\"to\":\"2026\"},\"orderBy\":\"ASC\",\"limit\":20}"}
+{"question":"订单交付率是多少","raw":"{\"metric\":\"sd_sales_order_line_delivered_rate\",\"dimensions\":[],\"filters\":[],\"timeRange\":null}"}
+{"question":"生产工单的达成率是多少","raw":"{\"metric\":\"mf_work_order_completed_rate\",\"dimensions\":[],\"filters\":[],\"timeRange\":null}"}
+{"question":"8 月份的报工合格率是多少","raw":"{\"metric\":\"mf_work_report_qualified_rate\",\"dimensions\":[],\"filters\":[],\"timeRange\":{\"field\":\"mf_work_report.report_time\",\"from\":\"2026-08\",\"to\":\"2026-08\"}}"}
+{"question":"库存金额最高的三个仓库","raw":"{\"metric\":\"inv_stock_amount\",\"dimensions\":[{\"field\":\"md_warehouse.warehouse_name\",\"grain\":null}],\"filters\":[],\"timeRange\":null,\"orderBy\":\"DESC\",\"limit\":3}"}
+{"question":"采购订单的含税总金额是多少","raw":"{\"metric\":\"pu_purchase_order_total_amount\",\"dimensions\":[],\"filters\":[],\"timeRange\":null}"}
+{"question":"今年的销售总额和销售订单数量分别是多少","raw":"{\"metrics\":[{\"code\":\"sd_sales_order_total_amount\"},{\"code\":\"cnt_sd_sales_order\"}],\"dimensions\":[],\"filters\":[],\"timeRange\":{\"field\":\"sd_sales_order.order_date\",\"from\":\"2026\",\"to\":\"2026\"}}"}
+{"question":"2019 年的销售总额是多少","raw":"{\"metric\":\"sd_sales_order_total_amount\",\"dimensions\":[],\"filters\":[],\"timeRange\":{\"field\":\"sd_sales_order.order_date\",\"from\":\"2019\",\"to\":\"2019\"}}"}
+{"question": "各个行业的客户数量分别是多少", "unsupported": "ERP 语义层没有客户行业字段，无法按行业统计客户数量"}
+{"question":"平均每张销售订单的金额是多少","raw":"{\"metrics\":[{\"code\":\"sd_sales_order_total_amount\"},{\"code\":\"cnt_sd_sales_order\"},{\"code\":\"avg_order_amount\",\"ratioOf\":[\"sd_sales_order_total_amount\",\"cnt_sd_sales_order\"]}],\"dimensions\":[],\"filters\":[],\"timeRange\":null}"}
+{"question":"战略客户贡献了多少销售额","raw":"{\"metric\":\"sd_sales_order_total_amount\",\"dimensions\":[],\"filters\":[{\"field\":\"md_customer.customer_level\",\"op\":\"EQ\",\"values\":[\"战略\"]}],\"timeRange\":null}"}
+{"question":"今年卖了多少货","raw":"{\"metric\":\"sd_sales_order_line_order_qty\",\"dimensions\":[],\"filters\":[],\"timeRange\":{\"field\":\"sd_sales_order.order_date\",\"from\":\"2026\",\"to\":\"2026\"}}"}
+{"question":"各销售类型的订单金额分布","raw":"{\"metric\":\"sd_sales_order_total_amount\",\"dimensions\":[{\"field\":\"sd_sales_order.sale_type\"}],\"filters\":[],\"timeRange\":null}"}
+{"question":"销量前三的客户名称和销售额","raw":"{\"metrics\":[{\"code\":\"sd_sales_order_total_amount\"}],\"dimensions\":[{\"field\":\"md_customer.customer_name\",\"grain\":null}],\"filters\":[],\"timeRange\":null,\"orderBy\":\"DESC\",\"limit\":3}"}

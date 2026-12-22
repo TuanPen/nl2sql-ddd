@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>形态 B · 自绘页面接入（B-1 用 SDK / B-2 纯 API）</title>
+<!-- 「形态 B：自绘页面」的两种做法，渲染结果必须完全一样。 -->
+<style>
+  :root { --ink:#1f2328; --sub:#6b7280; --line:#e5e7eb; --brand:#2563eb; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:#f6f7f9; color:var(--ink);
+         font-family:"Microsoft YaHei","PingFang SC",-apple-system,sans-serif; }
+  .wrap { max-width: 1000px; margin: 0 auto; padding: 26px 22px 60px; }
+  h1 { font-size: 20px; margin: 0 0 6px; }
+  h2 { font-size: 15px; margin: 0 0 4px; }
+  .sub { color: var(--sub); font-size: 13px; line-height: 1.75; margin-bottom: 14px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:10px; padding:16px 18px;
+          margin-bottom:16px; box-shadow:0 1px 3px rgba(0,0,0,.04); }
+  .tag { display:inline-block; font-size:11.5px; padding:2px 8px; border-radius:999px;
+         background:#eef2ff; color:#3730a3; margin-left:8px; vertical-align:2px; }
+  .tag.g { background:#e8f7ef; color:#1a7f37; }
+  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  input[type=text] { flex:1; min-width:240px; height:38px; padding:0 12px; font-size:14px;
+                     border:1px solid var(--line); border-radius:8px; outline:none; }
+  input[type=text]:focus { border-color: var(--brand); }
+  button { height:38px; padding:0 16px; font-size:14px; border:0; border-radius:8px;
+           background:var(--brand); color:#fff; cursor:pointer; white-space:nowrap; }
+  button.ghost { background:#fff; color:var(--ink); border:1px solid var(--line); }
+  button:disabled { opacity:.55; cursor:not-allowed; }
+  .meta { color: var(--sub); font-size:12px; margin-top:10px; display:flex; gap:14px; flex-wrap:wrap; }
+  .err { border:1px solid #fecaca; background:#fef2f2; border-radius:8px; padding:12px;
+         font-size:13px; line-height:1.7; margin-top:12px; }
+  .err b { color:#b91c1c; }
+  .hint { color:#92400e; background:#fffbeb; border:1px solid #fde68a; border-radius:8px;
+          padding:8px 12px; font-size:12px; margin-top:8px; }
+  .pill { display:inline-block; padding:2px 8px; border-radius:999px; font-size:12px;
+          background:#eef2ff; color:#3730a3; margin-right:6px; }
+  pre { background:#0f172a; color:#e2e8f0; padding:12px 14px; border-radius:8px;
+        overflow:auto; font-size:12px; line-height:1.65; margin:0; }
+  pre .c { color:#8a93a5; } pre .k { color:#7ec8ff; } pre .s { color:#a5e2a5; }
+  #b1Host { max-width: 720px; }
+  .out { margin-top:14px; }
+  .cmp { font-size:12px; color:var(--sub); margin-top:10px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>形态 B · 自绘页面接入</h1>
+  <div class="sub">
+    同一个问句，上面用 <b>SDK 内联</b>（B-1，推荐），下面用 <b>纯 API + render()</b>（B-2）。
+    两块的结果区应当完全一致 —— 它们调的是同一个渲染内核。
+    差异只允许出现在<b>输入区和你自己的布局</b>上，不该出现在答案、图表、表格里。
+  </div>
+
+  <div class="card">
+    <h2>B-1　SDK 内联 <span class="tag g">推荐 · 3 行</span></h2>
+    <div class="sub" style="margin:6px 0 12px">
+      给一个容器就行。输入框、推荐问句、进度、澄清选项、反馈按钮、错误提示全都有，
+      与右下角浮窗是同一份渲染代码。
+    </div>
+    <div id="b1Host"></div>
+    <pre style="margin-top:14px"><span class="c">// 容器 + 一次 mountInline，没有别的</span>
+<span class="k">const</span> w = Nl2SqlWidget.mountInline({
+  endpoint: <span class="s">'/api/nl2sql'</span>,        <span class="c">// 你们自己的服务端代理</span>
+  container: <span class="s">'#b1Host'</span>,       <span class="c">// 元素或选择器</span>
+  theme: { primary: <span class="s">'#2563eb'</span> },
+  placeholder: <span class="s">'例如：2025年各门店的销售额'</span>
+});
+w.on(<span class="s">'ask:done'</span>, d =&gt; console.log(d.queryLogId, d.answer));</pre>
+  </div>
+
+  <div class="card">
+    <h2>B-2　自己的输入框 + 只调 API <span class="tag">外壳完全自绘</span></h2>
+    <div class="sub" style="margin:6px 0 12px">
+      输入框和按钮是页面自己的，只调 <code>POST /ask</code> 与 <code>GET /ask/stream</code>；
+      拿到响应后交给 <code>Nl2SqlWidget.render()</code> 画结果。<b>别自己拼表格</b>——
+      那份代码不会跟着平台升级。
+    </div>
+    <div class="row">
+      <input id="q" type="text" value="2025年各支付方式的销售额" placeholder="用一句话描述你要看什么">
+      <button id="ask">同步 /ask</button>
+      <button id="stream" class="ghost">流式 /ask/stream</button>
+    </div>
+    <div class="meta">
+      <span>代理：<code id="ep"></code></span>
+      <span>用户标识：<code>X-User-Ref: crm-10086</code></span>
+      <span id="state">待查询</span>
+    </div>
+    <div class="out" id="out"></div>
+    <div id="errBox"></div>
+    <pre style="margin-top:14px"><span class="c">// 同步</span>
+<span class="k">const</span> res = <span class="k">await</span> fetch(ep + <span class="s">'/ask'</span>, {
+  method: <span class="s">'POST'</span>,
+  headers: { <span class="s">'Content-Type'</span>: <span class="s">'application/json'</span> },
+  body: JSON.stringify({ question })
+});
+<span class="k">if</span> (!res.ok) {
+  <span class="k">const</span> e = <span class="k">await</span> res.json();                       <span class="c">// { error, hint, stage }</span>
+  errBox.innerHTML = Nl2SqlWidget.describe(res.status, e);  <span class="c">// 同一套错误文案</span>
+} <span class="k">else</span> {
+  Nl2SqlWidget.render(<span class="s">'#out'</span>, <span class="k">await</span> res.json(), {
+    feedback: <span class="k">true</span>,
+    onFeedback: (verdict, d) =&gt; postFeedback(d.queryLogId, verdict)
+  });
+}
+
+<span class="c">// 流式：具名事件 stage/delta/clarify/done/fail；结果在 stage==='result' 的 detail 里</span>
+es.addEventListener(<span class="s">'stage'</span>, ev =&gt; {
+  <span class="k">const</span> f = JSON.parse(ev.data);
+  <span class="k">if</span> (f.stage === <span class="s">'result'</span>) Nl2SqlWidget.render(<span class="s">'#out'</span>, f.detail, { feedback: <span class="k">true</span> });
+});</pre>
+  </div>
+
+  <div class="card">
+    <h2>三形态能力对照（都一致，只有外壳不同）</h2>
+    <div class="cmp">
+      A 浮窗 = B 内联 = C 整页：同一份 decide/resultHtml/metaHtml，七态渲染、图类型、
+      千分位、澄清选项、反馈行、时间范围、错误分类全部相同。<br>
+      唯一的差别是<b>有没有自己的输入框</b>（A/B-1/C 有，B-2 是你们的），
+      以及<b>面板位置</b>（右下浮层 / 页面流 / 整页高度）。
+    </div>
+  </div>
+</div>
+
+<script src="/widget/nl2sql-widget.js"></script>
+<script>
+const EP = new URLSearchParams(location.search).get('endpoint')
+        || 'http://localhost:3001/api/nl2sql';
+document.getElementById('ep').textContent = EP;
+
+/* ── B-1：内联组件，与浮窗同一个内核 ── */
+Nl2SqlWidget.mountInline({
+  endpoint: EP,
+  container: '#b1Host',
+  theme: { primary: '#2563eb' },
+  placeholder: '例如：2025年各门店的销售额'
+}).on('ask:done', function (d) {
+  console.log('[B-1] ask:done', d.queryLogId, d.answer && d.answer.slice(0, 40));
+});
+
+/* ── B-2：自己的输入框，只调 API，结果交给 render() ── */
+const $ = (id) => document.getElementById(id);
+const state = (t) => { $('state').textContent = t; };
+const esc = (s) => String(s == null ? '' : s)
+  .replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+function showError(err, hint, rid) {
+  $('out').innerHTML = '';
+  $('errBox').innerHTML = '<div class="err"><b>' + esc(err || '请求失败') + '</b>'
+    + (hint ? '<div>建议：' + esc(hint) + '</div>' : '')
+    + (rid ? '<div>排查时带上 <code>X-Request-Id: ' + esc(rid) + '</code></div>' : '')
+    + '</div>';
+}
+
+async function postFeedback(queryLogId, verdict) {
+  if (!queryLogId) return state('这条结果没有 queryLogId，无法反馈');
+  await fetch(EP + '/feedback', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ queryLogId, verdict, comment: '' })
+  });
+  state('反馈已提交：' + verdict);
+}
+
+const RENDER_OPTS = { feedback: true, onFeedback: postFeedback };
+
+async function askSync() {
+  const question = $('q').value.trim();
+  if (!question) return;
+  state('查询中…');
+  $('ask').disabled = $('stream').disabled = true;
+  $('errBox').innerHTML = '';
+  try {
+    const t0 = performance.now();
+    const res = await fetch(EP + '/ask', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-User-Ref': 'crm-10086' },
+      body: JSON.stringify({ question })
+    });
+    if (!res.ok) {
+      const e = await res.json().catch(() => ({}));
+      showError(e.error, e.hint, res.headers.get('X-Request-Id'));
+      state('失败 ' + res.status);
+      return;
+    }
+    const d = await res.json();
+    Nl2SqlWidget.render($('out'), d, RENDER_OPTS);
+    state('完成 · ' + Math.round(performance.now() - t0) + 'ms · cache=' + !!d.cacheHit);
+  } catch (e) {
+    showError('网络错误：' + e.message, '检查代理地址与浏览器控制台');
+    state('网络错误');
+  } finally {
+    $('ask').disabled = $('stream').disabled = false;
+  }
+}
+
+function askStream() {
+  const question = $('q').value.trim();
+  if (!question) return;
+  state('流式接收中…');
+  $('errBox').innerHTML = '';
+  $('out').innerHTML = '<div class="hint">正在生成答案…</div>';
+  let answer = '';
+  const es = new EventSource(EP + '/ask/stream?q=' + encodeURIComponent(question));
+  const on = (name, fn) => es.addEventListener(name, (ev) => {
+    let f; try { f = JSON.parse(ev.data); } catch (e) { return; }
+    fn(f);
+  });
+
+  // 进度帧：stage=result 时 detail 就是 /ask 的完整响应
+  on('stage', (f) => {
+    if (f.stage === 'result') {
+      Nl2SqlWidget.render($('out'), f.detail || {}, RENDER_OPTS);
+    } else if (f.detail && f.detail.summary) {
+      state(f.stage + '：' + f.detail.summary);
+    } else {
+      state(f.stage);
+    }
+  });
+  on('delta', (f) => {
+    answer += (f.text || '');
+    const box = $('out').querySelector('.w-a-text');
+    if (box) box.textContent = answer; else state('逐字接收中…');
+  });
+  on('clarify', (f) => {
+    // 只调 API 时澄清要自己渲染选项；用 B-1 内联组件则自动有选项可点
+    state('需要澄清：' + ((f.clarify || []).map((c) => c.question).join(' / ') || ''));
+  });
+  on('done', (f) => {
+    if (f.answer) {
+      const box = $('out').querySelector('.w-a-text');
+      if (box) box.textContent = f.answer;   // done.answer 才是最终事实
+    }
+    state('流式完成 · ' + (f.elapsedMs || 0) + 'ms · cache=' + !!f.cacheHit);
+    es.close();
+  });
+  on('fail', (f) => {
+    showError(f.error, f.hint, f.requestId);
+    state('流式失败');
+    es.close();
+  });
+  es.onerror = () => { state('流式连接中断（检查代理是否逐块透传）'); es.close(); };
+}
+
+$('ask').onclick = askSync;
+$('stream').onclick = askStream;
+$('q').addEventListener('keydown', (e) => { if (e.key === 'Enter') askSync(); });
+</script>
+</body>
+</html>
