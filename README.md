@@ -174,4 +174,8 @@ VITE_APP_PROXY_TARGET=http://localhost:8091 npm run dev
 5. **默认账号仅用于本地演示**：种子脚本包含演示账号与默认密码，部署到公网前必须修改密码与密钥配置。
 6. **生产部署**：关闭开发用的 SQL 明文开关（`nl2sql.ask.stream.expose-sql`），限制 `application-local.yml` 权限，并为平台库与 Redis 配置持久化与备份。
 
+## 许可证
+
+本项目采用 MIT License，详见 [LICENSE](LICENSE)。前端骨架基于 [RuoYi-Vue3](https://gitee.com/y_project/RuoYi-Vue)（MIT），其许可证见 [docs/web/LICENSE](docs/web/LICENSE)。
+
 
